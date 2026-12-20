@@ -8,10 +8,26 @@
 <link rel="stylesheet" href="/assets/mastering/style.css">
 <script src="/assets/mastering/dsp.js" defer></script><script src="/assets/mastering/app.js" defer></script>
 <script defer src="/assets/studio-menu.js"></script>
+<style>
+[hidden]{display:none!important}
+.desk-switch{display:flex;gap:3px;width:max-content;max-width:100%;margin:22px 0 0;padding:4px;border:1px solid #59466b;background:#110d17;border-radius:9px}
+.desk-switch a{display:block;padding:9px 15px;color:#e0d5e7;min-height:44px;border-radius:5px;font:750 .93rem/1.6 system-ui,sans-serif;text-decoration:none}
+.desk-switch a[aria-current]{background:#3a2a4a;color:#fff;box-shadow:inset 0 0 0 1px #665178}
+.vocal-pane{scroll-margin-top:12px}.vocal-intro{padding-top:32px}
+.vocal-pane h1 span{color:#dbe9b6}.v-tune{border-top:1px solid var(--stroke);margin-top:18px;padding-top:17px}
+.v-key{display:grid;grid-template-columns:1fr 1fr;gap:10px}.v-key label{font-size:.91rem;font-weight:700}.v-key select{display:block;width:100%;min-height:44px;padding:8px 10px;margin-top:4px;border:1px solid #655174;border-radius:8px;background:#15101c;color:#fff}
+.v-slider{display:block;margin-top:13px}.v-slider span{display:flex;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:750}.v-slider input{display:block;width:100%;height:31px;accent-color:var(--lav)}.v-slider small{color:var(--muted)}
+.v-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;margin:0;border:0}.v-presets label{min-width:0;position:relative;cursor:pointer}.v-presets input{position:absolute;width:1px;height:1px;opacity:0}.v-presets span{display:flex;flex-direction:column;justify-content:center;min-height:65px;border:1px solid #554367;border-radius:8px;padding:7px 9px;background:#140f1c}.v-presets small{color:var(--muted);font-size:.81rem}.v-presets input:checked+span{border-color:#b593d8;background:#342344}.v-presets input:focus-visible+span{outline:2px solid #f3cfff;outline-offset:3px}
+.v-preset-note{margin:12px 0;color:var(--muted);font-size:.9rem;min-height:2.8em}.v-render{width:100%}.v-status{color:var(--accent);font-size:.9rem;margin-top:12px}.v-status.bad{color:#ffb2bc}.vocal-pane progress{width:100%;accent-color:var(--accent);margin-top:7px}
+.v-monitors{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px}.v-monitors>div{min-width:0;border:1px solid var(--stroke);background:#100d17;padding:11px;border-radius:8px}.v-monitors audio{display:block;width:100%;min-height:42px;margin-top:8px}.v-monitors p{font-size:.89rem;margin-top:5px}.v-export[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+@media(max-width:580px){.v-monitors{grid-template-columns:1fr}.vocal-intro{padding-top:24px}.desk-switch{margin-top:15px}}
+</style>
 </head>
 <body>
 <header class="mast"><div class="mast-inner"><a class="brand" href="/" aria-label="Mproductions home"><span class="monogram" aria-hidden="true"><svg viewBox="0 0 30 28"><path d="M2 21V7l7 10 6-10 6 10 7-10v14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>MPRODUCTIONS</a><span class="local"><i aria-hidden="true"></i>On-device audio</span></div></header>
 <main>
+<nav class="desk-switch" aria-label="Audio tools"><a href="#mastering" id="tab-mastering" aria-current="page">Mastering Desk</a><a href="#vocal-mixer" id="tab-vocal">Vocal Mixer</a></nav>
+<div id="mastering-pane">
 <section class="intro" aria-labelledby="title">
  <div><p class="eyebrow">Mproductions Audio Tools</p><h1 id="title">Mastering<br><span>Desk</span></h1></div>
  <div class="intro-copy"><p>Give your mix a final pass. Shape the tone, set the loudness, and compare the result before you export.</p><p class="muted">No accounts. Your audio stays on this device.</p></div>
@@ -63,6 +79,435 @@
 </div>
 <p id="status" class="status" role="status" aria-live="polite">Choose your own audio file to get started.</p>
 <noscript><p>Enable JavaScript to use the mastering desk. Audio is processed locally in your browser.</p></noscript>
+</div>
+<section id="vocal-mixer" class="vocal-pane" aria-labelledby="vocal-title" hidden>
+ <section class="intro vocal-intro">
+  <div><p class="eyebrow">Mproductions Audio Tools</p><h1 id="vocal-title">Vocal<br><span>Mixer</span></h1></div>
+  <div class="intro-copy"><p>Shape a solo vocal in your browser. Start with a preset, dial in the tuning, then compare and export.</p><p class="muted">No sign-in. Your audio stays on this device.</p></div>
+ </section>
+ <div class="desk">
+  <section class="panel vocal-input" aria-labelledby="vocal-input-title">
+   <div class="panel-title"><span class="small-tag">INPUT</span><h2 id="vocal-input-title">Bring a dry vocal</h2></div>
+   <div class="drop vocal-drop" id="v-drop">
+    <p class="file-title" id="v-filename">Choose or drop a vocal file</p>
+    <p class="muted detail" id="v-filemeta">One isolated take · WAV recommended · Up to 3 minutes</p>
+    <div class="upload-row"><label for="v-file" class="button">Choose vocal file</label><input id="v-file" class="sr" type="file" accept="audio/*,.wav,.wave,.mp3,.m4a,.aif,.aiff,.flac"></div>
+   </div>
+   <div class="v-tune">
+    <div class="panel-title"><span class="small-tag">PITCH CORRECTION</span><h2>Tune the take</h2></div>
+    <div class="v-key">
+     <label for="v-key">Key<select id="v-key"><option value="chromatic" selected>Chromatic</option><option value="0">C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">D♯ / E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯ / G♭</option><option value="7">G</option><option value="8">G♯ / A♭</option><option value="9">A</option><option value="10">A♯ / B♭</option><option value="11">B</option></select></label>
+     <label for="v-scale">Scale<select id="v-scale" disabled><option value="major">Major</option><option value="minor">Natural minor</option></select></label>
+    </div>
+    <label class="v-slider" for="v-strength"><span>Tuning harshness <output id="v-strength-value" for="v-strength">35%</output></span><input id="v-strength" type="range" min="0" max="100" value="35"><small>0% off · 100% fast, hard tuning</small></label>
+   </div>
+  </section>
+  <section class="panel" aria-labelledby="vocal-preset-title">
+   <div class="panel-title"><span class="small-tag">VOCAL CHAIN</span><h2 id="vocal-preset-title">Choose a preset</h2></div>
+   <fieldset class="v-presets"><legend class="sr">Vocal preset</legend>
+    <label><input type="radio" name="v-preset" value="gaze"><span><b>Gaze</b><small>Wide shoegaze wash</small></span></label>
+    <label><input type="radio" name="v-preset" value="clean" checked><span><b>Clean</b><small>Shine and light glue</small></span></label>
+    <label><input type="radio" name="v-preset" value="distorted"><span><b>Distorted</b><small>Grit for harsh vocals</small></span></label>
+    <label><input type="radio" name="v-preset" value="compressed"><span><b>Compressed</b><small>Tight, in-your-face level</small></span></label>
+    <label><input type="radio" name="v-preset" value="choir"><span><b>Choir</b><small>Stacked harmonies</small></span></label>
+    <label><input type="radio" name="v-preset" value="gang"><span><b>Gang Vocal</b><small>Gritty group-shout texture</small></span></label>
+   </fieldset>
+   <p id="v-preset-note" class="v-preset-note">A bright top end with light compression to even out the take.</p>
+   <button id="v-render" class="button primary v-render" type="button" disabled>Process vocal</button>
+   <p id="v-status" class="v-status" role="status" aria-live="polite">Choose a dry, isolated vocal to begin.</p>
+   <progress id="v-progress" aria-label="Vocal processing progress" max="100" value="0" hidden></progress>
+  </section>
+  <section class="panel listen" aria-labelledby="vocal-monitor-title">
+   <div class="panel-title"><span class="small-tag">MONITOR</span><h2 id="vocal-monitor-title">Compare and export</h2></div>
+   <div class="v-monitors">
+    <div><h3>Original</h3><p class="muted" id="v-dry-empty">Choose a vocal to enable playback.</p><audio id="v-dry" controls playsinline preload="metadata" aria-label="Original vocal" hidden></audio></div>
+    <div><h3>Processed</h3><p class="muted" id="v-wet-empty">Process the vocal to hear the result.</p><audio id="v-wet" controls playsinline preload="metadata" aria-label="Processed vocal" hidden></audio></div>
+   </div>
+   <div class="export">
+    <div><h3>Export vocal</h3><p class="muted detail" id="v-format">24-bit stereo WAV</p></div>
+    <a class="button primary v-export" id="v-export" aria-disabled="true" tabindex="-1">Download WAV</a>
+   </div>
+  </section>
+ </div>
+</section>
 </main>
 <footer><span>Mproductions · Mastering Desk · <a href="/#services">Studio services</a></span><span>Automated first pass · Listen before release</span></footer>
+<script>window.addEventListener('DOMContentLoaded',()=>{
+function vocalEngine(){
+ 'use strict';
+ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+ const midi=f=>69+12*Math.log2(f/440);
+ const hz=n=>440*Math.pow(2,(n-69)/12);
+ const sc={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
+ const mod=(n,b)=>(n%b+b)%b;
+ function allowed(n,key,mode){return key==='chromatic'||sc[mode].includes(mod(n-Number(key),12));}
+ function note(f,key,mode){
+  const base=Math.round(midi(f));
+  for(let r=0;r<6;r++){
+   const lo=base-r,hi=base+r;
+   if(allowed(lo,key,mode)&&allowed(hi,key,mode))return Math.abs(lo-midi(f))<=Math.abs(hi-midi(f))?lo:hi;
+   if(allowed(lo,key,mode))return lo;
+   if(allowed(hi,key,mode))return hi;
+  }
+  return base;
+ }
+ function harmonize(n,key,mode,steps){
+  if(key==='chromatic')return n+([0,2,4,5,7,9,11,12][Math.abs(steps)]||12)*Math.sign(steps);
+  let count=0;
+  for(let i=0;i<18;i++){
+   n+=Math.sign(steps);
+   if(allowed(n,key,mode)&&++count===Math.abs(steps))break;
+  }
+  return n;
+ }
+ function detect(input,sr){
+  const skip=Math.max(1,Math.round(sr/8000)),rate=sr/skip;
+  const data=new Float32Array(Math.floor(input.length/skip));
+  let lp=0;
+  for(let i=0;i<data.length;i++){
+   let a=0;
+   for(let j=0;j<skip;j++)a+=input[i*skip+j];
+   a/=skip;lp+=.037*(a-lp);data[i]=a-lp;
+  }
+  const win=Math.round(rate*.033),hop=Math.round(rate*.012),max=Math.round(rate/65),min=Math.round(rate/1000);
+  const frames=new Float32Array(Math.ceil(data.length/hop)),delta=new Float64Array(max+2);
+  for(let k=0;k<frames.length;k++){
+   const center=k*hop,first=Math.round(center-win/2-max/2);
+   if(first<0||first+win+max+2>=data.length)continue;
+   let rms=0;
+   for(let j=0;j<win;j++)rms+=data[first+j]*data[first+j];
+   if(rms/win<9e-7)continue;
+   let sum=0, best=0;
+   delta[0]=1;
+   for(let t=1;t<=max+1;t++){
+    let v=0;
+    for(let j=first;j<first+win;j++){
+     const x=data[j]-data[j+t];v+=x*x;
+    }
+    sum+=v;delta[t]=sum>1e-14?v*t/sum:1;
+   }
+   for(let t=min;t<=max;t++){
+    if(delta[t]<.17){
+     while(t<max&&delta[t+1]<delta[t])t++;
+     best=t;break;
+    }
+    if(!best&&delta[t]<.25&&delta[t]<delta[t-1]&&delta[t]<=delta[t+1])best=t;
+   }
+   if(best){
+    const a=delta[best-1],b=delta[best],c=delta[best+1];
+    const off=Math.abs(a-2*b+c)>1e-10?clamp((a-c)/(2*(a-2*b+c)),-.5,.5):0;
+    frames[k]=rate/(best+off);
+   }
+  }
+  const out=frames.slice();
+  for(let k=1;k<frames.length-1;k++){
+   const a=frames[k-1],b=frames[k],c=frames[k+1];
+   if(a&&c&&Math.abs(Math.log2(a/c))<.15){
+    if(!b)out[k]=Math.sqrt(a*c);
+    else out[k]=[a,b,c].sort((a,b)=>a-b)[1];
+   }
+  }
+  return {frames:out,hop:hop*skip};
+ }
+ function prepare(x,sr,pitch){
+  const {frames,hop}=pitch, ranges=[];
+  for(let k=0;k<frames.length;){
+   if(!frames[k]){k++;continue;}
+   const a=k;
+   while(k<frames.length&&frames[k])k++;
+   if(k-a<4)continue;
+   const start=Math.round(Math.max(0,(a-.5)*hop)),end=Math.min(x.length-1,Math.round((k-.5)*hop));
+   if(end-start<sr*.04)continue;
+   const marks=[];
+   let at=start+sr/frames[a],guard=0;
+   while(at<end&&guard++<(end-start)*1000/sr+3){
+    const frame=clamp(Math.round(at/hop),a,k-1),p=sr/frames[frame],guess=Math.round(at),rad=Math.floor(.20*p);
+    let peak=-Infinity, mark=guess;
+    const prev=marks.length?marks[marks.length-1].x:-1;
+    for(let i=Math.max(start,guess-rad,Math.floor(prev+.53*p));i<=Math.min(end,guess+rad);i++){
+     const amp=x[i]-.09*Math.abs(i-guess)/Math.max(1,rad);
+     if(amp>peak){peak=amp;mark=i;}
+    }
+    marks.push({x:mark,p});
+    at=mark+p;
+   }
+   if(marks.length>=3)ranges.push({start,end,a,b:k-1,marks});
+  }
+  return ranges;
+ }
+ function buildRatios(pitch,key,mode,amount,steps=0,cents=0){
+  const out=new Float32Array(pitch.frames.length);
+  let prev=0,have=false;
+  const amt=Math.pow(clamp(amount,0,1),.8);
+  for(let i=0;i<out.length;i++){
+   const f=pitch.frames[i];
+   if(!f){out[i]=1;have=false;continue;}
+   const n=note(f,key,mode),raw=midi(f);
+   const delta=steps?harmonize(n,key,mode,steps)-n+(n-raw)*amt+cents/100:(n-raw)*amt+cents/100;
+   prev=have?prev+(delta-prev)*(steps?.65:.23+.75*amt):delta;
+   have=true;out[i]=Math.pow(2,prev/12);
+  }
+  return out;
+ }
+ function shift(x,sr,pitch,ranges,ratios,voicedOnly=false){
+  const output=voicedOnly?new Float32Array(x.length):x.slice();
+  for(const r of ranges){
+   const {start,end,a,b,marks}=r;
+   const len=end-start+1, accum=new Float32Array(len),weight=new Float32Array(len);
+   let y=marks[0].x,m=0,guard=0;
+   while(y<end&&guard++<(end-start)*1800/sr+6){
+    while(m+1<marks.length&&Math.abs(marks[m+1].x-y)<Math.abs(marks[m].x-y))m++;
+    const {x:anchor,p}=marks[m],center=Math.round(y);
+    const frame=clamp(Math.round(y/pitch.hop),a,b);
+    const scale=clamp(ratios[frame]||1,.54,1.9);
+    const inf=sr/pitch.frames[frame];
+    const radius=Math.max(4,Math.floor(p*1.13));
+    for(let off=-radius;off<=radius;off++){
+     const j=center+off-start,i=anchor+off;
+     if(j<0||j>=len||i<0||i>=x.length)continue;
+     const w=.5+.5*Math.cos(Math.PI*off/(radius+1));
+     accum[j]+=x[i]*w;weight[j]+=w;
+    }
+    y+=inf/scale;
+   }
+   const fade=Math.min(Math.round(sr*.018),len/3);
+   for(let j=0;j<len;j++){
+    if(weight[j]<.12)continue;
+    const gain=clamp(Math.min(j,len-1-j)/fade,0,1)*clamp(weight[j]/.35,0,1);
+    const src=voicedOnly?0:x[start+j];
+    output[start+j]=src*(1-gain)+accum[j]/weight[j]*gain;
+   }
+  }
+  return output;
+ }
+ function render(x,sr,options,progress=()=>{}){
+  const {key,scale,amount,preset}=options;
+  const needsPitch=amount>0||preset==='choir'||preset==='gaze'||preset==='gang';
+  progress(7);
+  const pitch=needsPitch?detect(x,sr):{frames:new Float32Array(0),hop:1};
+  const ranges=needsPitch?prepare(x,sr,pitch):[];
+  const coverage=pitch.frames.length?pitch.frames.reduce((n,v)=>n+(v?1:0),0)/pitch.frames.length:0;
+  progress(37);
+  const lead=amount>0&&ranges.length?shift(x,sr,pitch,ranges,buildRatios(pitch,key,scale,amount)):x;
+  const l=Float32Array.from(lead,v=>v*.83),r=l.slice();
+  const layers={
+   gaze:[[0,-11,.023,-.76,.31],[0,13,.041,.76,.27]],
+   choir:[[2,-8,.018,-.64,.40],[-2,5,.036,.64,.34],[4,11,.055,.28,.22],[0,-16,.047,-.25,.24]],
+   gang:[[0,-39,.013,-.78,.44],[0,30,.027,.74,.41],[0,-20,.043,-.35,.34],[0,18,.055,.52,.30]]
+  }[preset]||[];
+  layers.forEach(([steps,cents,delay,pan,vol],i)=>{
+   const voice=ranges.length?shift(x,sr,pitch,ranges,buildRatios(pitch,key,scale,amount,steps,cents),steps!==0):steps===0?x:null;
+   if(voice){
+    const offset=Math.round(delay*sr), ang=(pan+1)*Math.PI/4;
+    const lv=vol*Math.cos(ang),rv=vol*Math.sin(ang);
+    for(let j=offset;j<l.length;j++){
+     // Slightly different articulation in the gang doubles; no imitation or synthetic words.
+     const p=voice[j-offset],v=preset==='gang'?Math.tanh(p*(2.4+i*.3))*.60:p;
+     l[j]+=v*lv;r[j]+=v*rv;
+    }
+   }
+   progress(43+Math.round(38*(i+1)/layers.length));
+  });
+  return {left:l,right:r,coverage,layerCount:layers.length};
+ }
+ return {detect,note,harmonize,hz,render,prepare,shift,buildRatios};
+}
+if(typeof module!=='undefined')module.exports=vocalEngine;
+
+(() => {
+ 'use strict';
+ const q=id=>document.getElementById(id), panel=q('vocal-mixer'), desk=q('mastering-pane');
+ if(!panel||!desk)return;
+ const tabs=[q('tab-mastering'),q('tab-vocal')];
+ let isVocal=null;
+ function route(){
+  const next=location.hash==='#vocal-mixer';
+  if(next===isVocal)return;
+  isVocal=next;
+  const active=isVocal?panel:desk, passive=isVocal?desk:panel;
+  passive.querySelectorAll('audio').forEach(a=>a.pause());
+  passive.hidden=true;active.hidden=false;
+  tabs.forEach((a,i)=>{if(i===Number(isVocal))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ }
+ window.addEventListener('hashchange',route);
+ route();
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ const m=window.MasteringDSP, core=vocalEngine();
+ const presets={
+  gaze:{note:'A dark, wide shoegaze vocal: soft top, detuned doubles and a long, hazy reverb.',hp:83,low:1,mid:-1.5,high:-1.4,band:340,q:.8,comp:-20,ratio:3,attack:.018,drive:1.4,wet:.55,reverb:2.05,tail:1.8,out:.88,echo:.14},
+  clean:{note:'A shiny top and light compression keep the vocal up front without flattening the performance.',hp:82,low:-.6,mid:1.5,high:2.6,band:2900,q:.7,comp:-17,ratio:2.2,attack:.014,drive:0,wet:.13,reverb:.42,tail:.42,out:.99},
+  distorted:{note:'A tighter low end and driven saturation for grit and definition on harsh vocals.',hp:111,low:-2,mid:2.4,high:-1.6,band:1800,q:.85,comp:-20,ratio:4.1,attack:.006,drive:6.5,wet:.085,reverb:.32,tail:.35,out:.93},
+  compressed:{note:'Fast, strong compression pulls the quiet syllables forward and holds peaks in place.',hp:78,low:-.2,mid:1.1,high:1.1,band:2300,q:.8,comp:-27,ratio:9,attack:.003,drive:0,wet:.09,reverb:.36,tail:.36,out:.98},
+  choir:{note:'Key-aware upper and lower harmonies, a wide double, and a hall tail. Use a solo sung take for the best result.',hp:90,low:-1,mid:-1.5,high:1.4,band:620,q:.7,comp:-20,ratio:3.2,attack:.016,drive:0,wet:.52,reverb:1.9,tail:1.6,out:.88},
+  gang:{note:'Four staggered, detuned doubles, compression and grit create a crowd-shout texture. Best on a shouted take; it won’t turn a softly sung take into a real yell.',hp:117,low:-.8,mid:3,high:-.9,band:1500,q:.74,comp:-23,ratio:6.4,attack:.006,drive:4.4,wet:.24,reverb:.49,tail:.45,out:.91}
+ };
+ const state={raw:null,sr:48000,busy:false,wetURL:null,playURL:null,dryURL:null,name:'vocal'};
+ const fields=[q('v-file'),q('v-key'),q('v-scale'),q('v-strength'),...panel.querySelectorAll('input[name=v-preset]')];
+ const say=(s,bad=false)=>{q('v-status').textContent=s;q('v-status').classList.toggle('bad',bad);};
+ const progress=n=>{q('v-progress').value=n;};
+ const afterPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+ const selected=()=>panel.querySelector('input[name=v-preset]:checked').value;
+ function enable(){
+  for(const x of fields)x.disabled=state.busy;
+  q('v-scale').disabled=state.busy||q('v-key').value==='chromatic';
+  q('v-render').disabled=state.busy||!state.raw;
+  q('v-progress').hidden=!state.busy;
+ }
+ function cleanup(key){
+  if(state[key])URL.revokeObjectURL(state[key]);
+  state[key]=null;
+ }
+ function clearWet(){
+  const wet=q('v-wet');wet.pause();wet.removeAttribute('src');wet.load();wet.hidden=true;q('v-wet-empty').hidden=false;
+  cleanup('wetURL');cleanup('playURL');
+  const dl=q('v-export');dl.removeAttribute('href');dl.setAttribute('aria-disabled','true');dl.tabIndex=-1;
+ }
+ async function loadFile(f){
+  if(!f||state.busy||!Offline)return;
+  if(f.size>90*1024*1024){say('This file is over 90 MB. Choose a shorter vocal WAV.',true);return;}
+  state.busy=true;progress(3);enable();say('Loading the vocal on this device…');
+  try{
+   let b;
+   try{const reader=new Offline(1,1,48000);b=await reader.decodeAudioData(await f.arrayBuffer());}
+   catch{throw Error('This browser couldn’t read the audio. Try a mono or stereo PCM WAV.');}
+   if(b.duration<.12||b.duration>180.01||b.numberOfChannels>2)throw Error('Choose a mono or stereo take between a fraction of a second and 3 minutes.');
+   const a=b.getChannelData(0), c=b.numberOfChannels===2?b.getChannelData(1):null,x=new Float32Array(a.length);
+   let peak=0, lEnergy=0,rEnergy=0, mixEnergy=0;
+   for(let i=0;i<x.length;i++){x[i]=c?(a[i]+c[i])*.5:a[i];lEnergy+=a[i]*a[i];if(c)rEnergy+=c[i]*c[i];mixEnergy+=x[i]*x[i];peak=Math.max(peak,Math.abs(x[i]));}
+   if(c&&mixEnergy<.025*Math.max(lEnergy,rEnergy)){
+    const channel=lEnergy>=rEnergy?a:c;
+    x.set(channel);peak=0;
+    for(const s of x)peak=Math.max(peak,Math.abs(s));
+   }
+   if(peak<.0005)throw Error('The file is silent or too quiet to process.');
+   const dry=q('v-dry');dry.pause();cleanup('dryURL');clearWet();
+   state.raw=x;state.sr=b.sampleRate;state.name=f.name;
+   state.dryURL=URL.createObjectURL(f);
+   dry.src=state.dryURL;dry.hidden=false;q('v-dry-empty').hidden=true;
+   q('v-filename').textContent=f.name;
+   q('v-filemeta').textContent=Math.floor(b.duration/60)+':'+String(Math.floor(b.duration%60)).padStart(2,'0')+' · Ready to process';
+   say('Vocal ready. Choose a preset, set the tuning, then tap Process vocal.');
+  }catch(e){say(e.message||'Could not open the vocal.',true);}
+  finally{state.busy=false;q('v-file').value='';enable();}
+ }
+ async function layerRender(options){
+  if(typeof Worker==='undefined')return core.render(state.raw,state.sr,options,progress);
+  const code='const core=('+vocalEngine.toString()+')();self.onmessage=e=>{try{const r=core.render(e.data.samples,e.data.sr,e.data.options,v=>self.postMessage({progress:v}));self.postMessage(r,[r.left.buffer,r.right.buffer]);}catch(e){self.postMessage({error:String(e.message||e)});}};';
+  const uri=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+  try{
+   return await new Promise((ok,fail)=>{
+    let w, timeout;
+    try{w=new Worker(uri);}catch(e){fail(e);return;}
+    const end=(error,value)=>{clearTimeout(timeout);w.terminate();error?fail(error):ok(value);};
+    w.onerror=()=>end(Error('The background audio processor did not start.'));
+    w.onmessage=e=>{
+     const v=e.data;
+     if(v.progress!==undefined){progress(v.progress);return;}
+     if(v.error)end(Error(v.error));else end(null,v);
+    };
+    timeout=setTimeout(()=>end(Error('Audio processing took too long on this device. Try a shorter clip.')),120000);
+    const samples=state.raw.slice();
+    w.postMessage({samples,sr:state.sr,options},[samples.buffer]);
+   });
+  }catch(e){
+   if(state.raw.length/state.sr>30)throw e;
+   return core.render(state.raw,state.sr,options,progress);
+  }finally{URL.revokeObjectURL(uri);}
+ }
+ async function color(voiced,p){
+  const sr=state.sr,n=voiced.left.length;
+  const ctx=new Offline(2,n+Math.ceil(p.tail*sr),sr);
+  const buffer=ctx.createBuffer(2,n,sr);
+  buffer.copyToChannel(voiced.left,0);buffer.copyToChannel(voiced.right,1);
+  const src=ctx.createBufferSource();src.buffer=buffer;
+  const eq=(type,hz,gain=0,Q=.707)=>{
+   const f=ctx.createBiquadFilter();f.type=type;f.frequency.value=hz;f.gain.value=gain;f.Q.value=Q;return f;
+  };
+  let peak=0;
+  for(let i=0;i<n;i+=9)peak=Math.max(peak,Math.abs(voiced.left[i]),Math.abs(voiced.right[i]));
+  const input=ctx.createGain();input.gain.value=Math.min(4,.58/Math.max(.03,peak));
+  const comp=ctx.createDynamicsCompressor();
+  comp.threshold.value=p.comp;comp.knee.value=13;comp.ratio.value=p.ratio;comp.attack.value=p.attack;comp.release.value=.145;
+  const nodes=[src,input,eq('highpass',p.hp),eq('lowshelf',200,p.low),eq('peaking',p.band,p.mid,p.q),eq('highshelf',5800,p.high),comp];
+  if(p.drive){
+   const sh=ctx.createWaveShaper(),curve=new Float32Array(2048);
+   for(let i=0;i<curve.length;i++)curve[i]=Math.tanh((2*i/(curve.length-1)-1)*p.drive)/Math.tanh(p.drive);
+   sh.curve=curve;sh.oversample='2x';nodes.push(sh,eq('lowpass',p.drive>4?7350:11400));
+  }
+  nodes.slice(0,-1).forEach((v,i)=>v.connect(nodes[i+1]));
+  const end=nodes[nodes.length-1],dry=ctx.createGain();dry.gain.value=p.out;end.connect(dry);dry.connect(ctx.destination);
+  const impulse=ctx.createBuffer(2,Math.max(1,Math.round(p.reverb*sr)),sr),rev=ctx.createConvolver();
+  let seed=749;
+  for(let c=0;c<2;c++){
+   const y=impulse.getChannelData(c);let low=0;
+   for(let i=0;i<y.length;i++){
+    if(i<sr*.017)continue;
+    seed=(Math.imul(seed,1664525)+1013904223)|0;
+    const white=(seed>>>0)/2147483648-1;low+=.45*(white-low);
+    y[i]=low*Math.pow(1-i/y.length,3.1);
+   }
+  }
+  rev.buffer=impulse;
+  const wet=ctx.createGain();wet.gain.value=p.wet;
+  end.connect(rev);rev.connect(wet);wet.connect(ctx.destination);
+  if(p.echo){
+   const delay=ctx.createDelay(.35);delay.delayTime.value=.118;
+   const ech=ctx.createGain();ech.gain.value=p.echo;
+   end.connect(delay);delay.connect(ech);ech.connect(ctx.destination);
+  }
+  src.start(0);
+  const full=await ctx.startRendering();
+  // Trim the compressor's fixed six-millisecond look-ahead. Leave the reverb tail.
+  const trim=Math.round(.006*sr), out=ctx.createBuffer(2,full.length-trim,sr);
+  for(let c=0;c<2;c++)out.copyToChannel(full.getChannelData(c).subarray(trim),c);
+  const stats=m.analyze(out);
+  const g=Number.isFinite(stats.lufs)?Math.min(3.4,Math.max(.35,m.fromDb(-16-stats.lufs))):1;
+  m.applyCeiling(out,g,m.fromDb(-1.1));
+  return out;
+ }
+ async function render(){
+  if(!state.raw||state.busy)return;
+  state.busy=true;clearWet();enable();progress(2);
+  q('v-dry').pause();say('Processing locally. Longer vocals take a little more time.');
+  try{
+   await afterPaint();
+   const preset=selected(),key=q('v-key').value,scale=q('v-scale').value,amount=+q('v-strength').value/100;
+   const layer=await layerRender({preset,key,scale,amount});
+   progress(85);
+   const out=await color(layer,presets[preset]);
+   progress(96);
+   state.playURL=URL.createObjectURL(m.pcmWave(out,16));
+   state.wetURL=URL.createObjectURL(m.wav24(out));
+   const a=q('v-wet');a.src=state.playURL;a.hidden=false;q('v-wet-empty').hidden=true;
+   const button=q('v-export');button.href=state.wetURL;button.download=(state.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(0,90)||'Vocal')+' - '+({gang:'Gang Vocal',gaze:'Gaze',clean:'Clean',distorted:'Distorted',compressed:'Compressed',choir:'Choir'}[preset])+'.wav';
+   button.removeAttribute('aria-disabled');button.tabIndex=0;
+   q('v-format').textContent='24-bit stereo WAV · '+(out.sampleRate/1000)+' kHz';
+   progress(100);
+   if((preset==='choir'||amount>0)&&layer.coverage<.10)say('Processed. Very little stable pitch was detected. Tuning and harmonies need a clear, pitched solo take.');
+   else say('Vocal ready. Play the processed take or download your WAV.');
+  }catch(e){say(e.message||'Could not process the vocal on this device.',true);}
+  finally{state.busy=false;enable();}
+ }
+ q('v-file').addEventListener('change',()=>loadFile(q('v-file').files[0]));
+ const drop=q('v-drop');
+ for(const type of ['dragenter','dragover'])drop.addEventListener(type,e=>{e.preventDefault();if(!state.busy)drop.classList.add('drag');});
+ for(const type of ['dragleave','drop'])drop.addEventListener(type,e=>{e.preventDefault();drop.classList.remove('drag');if(type==='drop')loadFile(e.dataTransfer.files[0]);});
+ q('v-strength').addEventListener('input',()=>{q('v-strength-value').textContent=q('v-strength').value+'%';q('v-strength').setAttribute('aria-valuetext',q('v-strength').value+' percent');});
+ for(const x of fields.slice(1))x.addEventListener('change',()=>{
+  q('v-preset-note').textContent=presets[selected()].note;
+  if(state.wetURL){clearWet();say('Settings changed. Tap Process vocal to apply them.');}
+  enable();
+ });
+ q('v-render').addEventListener('click',render);
+ q('v-export').addEventListener('click',e=>{if(!state.wetURL)e.preventDefault();});
+ for(const id of ['v-dry','v-wet']){
+  const a=q(id),other=q(id==='v-dry'?'v-wet':'v-dry');
+  a.addEventListener('play',()=>{other.pause();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}});
+  a.addEventListener('error',()=>{if(a.getAttribute('src'))say('Playback failed in this browser. Try an isolated PCM WAV in Safari or Chrome.',true);});
+ }
+ if(!Offline||!m){q('v-file').disabled=true;say('This browser doesn’t support the audio tools needed here.',true);}
+ else enable();
+})();
+
+});</script>
 </body></html>
