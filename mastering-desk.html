@@ -27,6 +27,11 @@
 .v-harmony-panel{border-top:1px solid var(--stroke);margin:16px 0 14px;padding-top:14px}.v-harmony-panel .panel-title h3{margin:4px 0 0}.v-harmony-panel p{margin:5px 0 12px}.v-harmony-panel>label[for="v-harmony-mode"]{font-size:.91rem;font-weight:750}.v-harmony-panel .level-check{margin:10px 0 0}.v-effects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.v-harmony-panel select{display:block;width:100%;min-height:44px;padding:8px 10px;margin-top:4px;border:1px solid #655174;border-radius:8px;background:#15101c;color:#fff}
 
 @media(max-width:460px){.v-effects{grid-template-columns:1fr;gap:0}}
+.v-harmony-zones{display:grid;grid-template-columns:1fr 2fr;margin:0 7px 4px}
+.v-harmony-zones small{padding:4px 5px 0;border-top:3px solid #9584ae;line-height:1.2;font-size:.73rem}
+.v-harmony-zones small+small{border-color:#dbe9b6;border-left:1px solid #dbe9b6;color:#dbe9b6}
+.v-harmony-volume input:disabled+.v-harmony-zones{opacity:.62}
+#v-harmony-midpoint{display:block;margin-top:6px}
 </style>
 </head>
 <body>
@@ -134,7 +139,12 @@
      <option value="fifths">5ths · one upper fifth</option>
      <option value="both">3rds + 5ths · two voices</option>
     </select></label>
-    <label class="v-slider" for="v-harmony-level"><span>Harmony level <output id="v-harmony-value" for="v-harmony-level">80%</output></span><input id="v-harmony-level" type="range" min="0" max="100" value="80" disabled><small>Level of the selected thirds and fifths.</small></label>
+    <div class="v-slider v-harmony-volume">
+     <label for="v-harmony-level"><span>Harmony volume <output id="v-harmony-value" for="v-harmony-level">65%</output></span></label>
+     <input id="v-harmony-level" type="range" min="0" max="300" value="65" aria-valuetext="65 percent of lead, lower than the lead" aria-describedby="v-harmony-midpoint" disabled>
+     <div class="v-harmony-zones" aria-hidden="true"><small>Lower than the lead</small><small>Louder than the lead</small></div>
+     <small id="v-harmony-midpoint">100% is roughly level with the lead.</small>
+    </div>
     <div class="v-effects">
      <label class="v-slider" for="v-lower"><span>Lower octave <output id="v-lower-value" for="v-lower">0%</output></span><input id="v-lower" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Above 100% is louder than the lead.</small></label>
      <label class="v-slider" for="v-octave"><span>Upper octave <output id="v-octave-value" for="v-octave">0%</output></span><input id="v-octave" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Above 100% is louder than the lead.</small></label>
@@ -440,11 +450,12 @@ function vocalEngine(){
  function render(x,sr,options,progress=()=>{}){
   const {key,scale,amount,preset}=options;
   const harmonyMode=options.harmony||'off';
-  const blend=clamp((options.harmonyLevel??80)/80,0,1.25);
+  const intervalLevel=clamp((options.harmonyLevel??65)/100,0,3);
   const crowdBlend=clamp((options.layerLevel??80)/80,0,1.25);
   const octave=clamp(Number(options.octaveLevel)||0,0,200)/100;
   const lower=clamp(Number(options.lowerOctave)||0,0,200)/100;
-  const activeHarmony=typeof sc[scale]!=='undefined'&&key!=='chromatic'&&blend>0&&harmonyMode!=='off';
+  const activeHarmony=typeof sc[scale]!=='undefined'&&key!=='chromatic'&&intervalLevel>0&&harmonyMode!=='off';
+  const blend=intervalLevel*(harmonyMode==='both'?Math.SQRT1_2:1);
   const hasAdded=activeHarmony||octave>0||lower>0;
   const layersOnly=!!options.layersOnly;
   const needsPitch=amount>0||hasAdded||(!layersOnly&&(preset==='gaze'||preset==='gang'));
@@ -458,8 +469,8 @@ function vocalEngine(){
   const normalLead=preset==='gang'?.49:.83;
   const l=layersOnly?new Float32Array(x.length):Float32Array.from(lead,v=>v*normalLead),r=l.slice();
   // steps, cents, delay, pan, level, colour, octave gain, width, voiced-only.
-  const third=[2,0,.008,-.09,.81,.58,undefined,.09,true];
-  const fifth=[4,0,.008,.12,.64,.49,undefined,.11,true];
+  const third=[2,0,.008,-.09,1,.58,undefined,.09,true];
+  const fifth=[4,0,.008,.12,1,.49,undefined,.11,true];
   const presetLayers={
    gaze:[[0,-11,.023,-.76,.31,.5],[0,13,.041,.76,.27,.62]],
    gang:[[0,-184,.012,-.82,.51,.27],[0,137,.024,.81,.50,.73],[0,-92,.038,-.42,.43,.43],[0,224,.047,.51,.38,.84],[0,38,.062,-.21,.36,.65],[0,-42,.074,.19,.32,.28]]
@@ -491,7 +502,7 @@ function vocalEngine(){
      // Crowd timing varies slightly per voice rather than repeating a single clone.
      const wobble=preset==='gang'&&!voiced?sr*(.0016+.0002*i)*Math.sin(t*(.000038+i*.000004)+1.48*i):0;
      const pos=clamp(t+wobble,0,v.length-2), idx=Math.floor(pos);
-     const raw=independent?v[t]:v[idx]+(v[idx+1]-v[idx])*(pos-idx);
+     const raw=voiced?v[t]:v[idx]+(v[idx+1]-v[idx])*(pos-idx);
      low+=(raw-low)*bassK;
      const hp=raw-low;body+=(hp-body)*topK;
      const tone=body*(.71+.29*colour)+(hp-body)*(.32+.55*colour);
@@ -502,9 +513,9 @@ function vocalEngine(){
      // A single shifted voice: opposite broad stereo tone, no delayed double.
      sideState+=(y-sideState)*widthK;
      const side=(y-sideState)*width;
-     if(independent){
-      // The octave's position is stable here (no wobble), so reuse the
-      // shifted buffer for the coloured mono voice, with no extra allocation.
+     if(voiced){
+      // Calibrate each pitched layer against the dry lead after colouring.
+      // Reuse its mono buffer; this has no stagger modulation.
       v[t]=y;
       energy+=y*y;
       leadEnergy+=lead[t]*lead[t];
@@ -512,7 +523,7 @@ function vocalEngine(){
       l[j]+=(y+side)*lv;r[j]+=(y-side)*rv;energy+=y*y;
      }
     }
-    if(independent&&energy>1e-7){
+    if(voiced&&energy>1e-7){
      const gain=clamp(Math.sqrt(leadEnergy/energy)*normalLead*Math.SQRT2,.18,8)*level;
      sideState=0;
      for(let j=offset;j<l.length;j++){
@@ -570,7 +581,8 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
   const input=q(id),p=input.value;
   q(out).textContent=p+'%';
   const octave=id==='v-octave'||id==='v-lower';
-  input.setAttribute('aria-valuetext',Number(p)?p+' percent'+(octave?' of lead':''):'Off');
+  const relation=Number(p)<100?'lower than the lead':Number(p)>100?'louder than the lead':'roughly level with the lead';
+  input.setAttribute('aria-valuetext',!Number(p)?'Off':id==='v-harmony-level'?p+' percent of lead, '+relation:p+' percent'+(octave?' of lead':''));
  };
  function presetDefaults(){
   const profile=presets[selected()];
