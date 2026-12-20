@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A private, browser-based mastering desk with loudness control, A/B comparison and 24-bit WAV export.">
+<title>Mastering Desk · Mproductions</title>
+<link rel="stylesheet" href="/assets/mastering/style.css">
+<script src="/assets/mastering/dsp.js" defer></script><script src="/assets/mastering/app.js" defer></script>
+<script defer src="/assets/studio-menu.js"></script>
+</head>
+<body>
+<header class="mast"><div class="mast-inner"><a class="brand" href="/" aria-label="Mproductions home"><span class="monogram" aria-hidden="true"><svg viewBox="0 0 30 28"><path d="M2 21V7l7 10 6-10 6 10 7-10v14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>MPRODUCTIONS</a><span class="local"><i aria-hidden="true"></i>On-device audio</span></div></header>
+<main>
+<section class="intro" aria-labelledby="title">
+ <div><p class="eyebrow">Mproductions Audio Tools</p><h1 id="title">Mastering<br><span>Desk</span></h1></div>
+ <div class="intro-copy"><p>Give your mix a final pass. Shape the tone, set the loudness, and compare the result before you export.</p><p class="muted">No accounts. Your audio stays on this device.</p></div>
+</section>
+<div class="desk">
+<section class="panel source" aria-labelledby="source-title">
+ <div class="panel-title"><span class="small-tag">SOURCE</span><h2 id="source-title">Bring your mix</h2></div>
+ <div id="drop" class="drop">
+  <svg class="file-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m7 0v5h5M8 14h2l1-3 2 6 1-3h2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <p class="file-title" id="file-name">Drop a mix here</p>
+  <p class="muted detail" id="file-meta">Mono or stereo · WAV recommended · Up to 6 minutes</p>
+  <div class="upload-row"><label class="button" for="file">Choose audio file</label><input class="sr" id="file" type="file" accept="audio/*,.wav,.wave,.mp3,.m4a,.aif,.aiff,.flac,.ogg"></div>
+ </div>
+ <p class="privacy">The browser reads and processes your file locally. Nothing is uploaded or sent.</p>
+</section>
+<section class="panel settings" aria-labelledby="settings-title">
+ <div class="panel-title"><span class="small-tag">PROCESS</span><h2 id="settings-title">Shape the master</h2></div>
+ <fieldset class="presets"><legend>Tone</legend>
+ <label><input type="radio" name="tone" value="balanced" checked><span><b>Balanced</b><small>Gentle lift</small></span></label>
+ <label><input type="radio" name="tone" value="warm"><span><b>Warm</b><small>Softer top</small></span></label>
+ <label><input type="radio" name="tone" value="punch"><span><b>Punch</b><small>More impact</small></span></label>
+ </fieldset>
+ <fieldset class="eq"><legend>Equaliser <span>±6 dB</span></legend>
+  <label for="low">Low <output id="low-value" for="low">0 dB</output><input id="low" type="range" min="-6" max="6" step=".5" value="0"></label>
+  <label for="mid">Mid <output id="mid-value" for="mid">0 dB</output><input id="mid" type="range" min="-6" max="6" step=".5" value="0"></label>
+  <label for="high">High <output id="high-value" for="high">0 dB</output><input id="high" type="range" min="-6" max="6" step=".5" value="0"></label>
+ </fieldset>
+ <div class="dial-row">
+  <label class="dial" for="glue"><span class="dial-art" aria-hidden="true"><i id="glue-dial"></i></span><b>Glue</b><output id="glue-value" for="glue">35%</output><input id="glue" type="range" min="0" max="100" value="35"><small>Compression</small></label>
+  <label class="dial" for="width"><span class="dial-art" aria-hidden="true"><i id="width-dial"></i></span><b>Stereo</b><output id="width-value" for="width">100%</output><input id="width" type="range" min="0" max="160" value="100" step="5"><small>100% = original width</small></label>
+ </div>
+ <div class="target"><label for="target">Loudness target</label><select id="target">
+  <option value="-14" selected>−14 LUFS · Balanced</option><option value="-12">−12 LUFS · Forward</option><option value="-10">−10 LUFS · Loud</option><option value="match">Keep source loudness</option>
+ </select><span class="muted">Sample peak ceiling: −1 dBFS</span></div>
+ <button class="button primary" id="render" type="button" disabled>Master track</button>
+</section>
+<section class="panel listen" aria-labelledby="listen-title">
+ <div class="listen-head"><div class="panel-title"><span class="small-tag">MONITOR</span><h2 id="listen-title">Hear the difference</h2></div><div class="compare" aria-label="Compare audio">
+  <button type="button" id="original" aria-pressed="true" disabled>Original</button><button type="button" id="master" aria-pressed="false" disabled>Master</button>
+ </div></div>
+ <div class="scope"><canvas id="wave" role="img" aria-label="Audio waveform"></canvas><div id="scope-empty">Your waveform will appear here</div></div>
+ <audio id="player" controls playsinline preload="metadata" aria-label="Track playback" hidden></audio>
+ <p id="player-help" class="player-help">Choose your own mix to enable playback.</p>
+ <details class="playback-help"><summary>Timer moving but no sound?</summary><p>While it plays, turn up your device’s media volume and check where audio is routed. On iPhone, try opening this page in Safari if you’re in an in-app browser. For a quiet mix, play the master with loudness matching off.</p></details>
+ <label class="level-check"><input id="matched" type="checkbox" disabled> Match loudness for A/B <small>Preview only</small></label>
+ <div class="readouts"><div><span>Original loudness</span><strong id="lu-a">—</strong></div><div><span>Master loudness</span><strong id="lu-b">—</strong></div><div><span>Master peak</span><strong id="peak-b">—</strong></div></div>
+ <div class="export"><div><h3>Export your master</h3><p class="muted detail" id="format">24-bit PCM WAV · Original timing preserved</p></div><button class="button primary" id="export" type="button" disabled>Download WAV</button></div>
+</section>
+</div>
+<p id="status" class="status" role="status" aria-live="polite">Choose your own audio file to get started.</p>
+<noscript><p>Enable JavaScript to use the mastering desk. Audio is processed locally in your browser.</p></noscript>
+</main>
+<footer><span>Mproductions · Mastering Desk · <a href="/#services">Studio services</a></span><span>Automated first pass · Listen before release</span></footer>
+</body></html>
