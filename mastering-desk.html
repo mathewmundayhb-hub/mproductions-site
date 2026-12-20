@@ -21,7 +21,7 @@
 // Bands steer linked transient gains. No sample replacement, stem split, or
 // gain boost on sustained notes. Operates in-place on the rendered copy.
 function applyDrumPunch(buf, amount, sourcePeak){
- const strength=Math.max(0,Math.min(1,Number(amount)||0));
+ const strength=Math.max(0,Math.min(2,Number(amount)||0));
  if(!strength)return;
  const sr=buf.sampleRate,l=buf.getChannelData(0),dual=buf.numberOfChannels===2,r=dual?buf.getChannelData(1):l;
  function biquad(hz,high){
@@ -140,7 +140,7 @@ function applyDrumPunch(buf, amount, sourcePeak){
  function compress(buf,p){
   const ch=Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i)),sr=buf.sampleRate;
   const attack=1-Math.exp(-1/(sr*p.attack)),release=1-Math.exp(-1/(sr*p.release));
-  let mean=0,gain=1;
+  let mean=0,gain=1,minGain=1;
   const knee=10;
   for(let i=0;i<buf.length;i++){
    let peak=0;
@@ -151,23 +151,35 @@ function applyDrumPunch(buf, amount, sourcePeak){
    const shaped=over<=-knee/2?0:over>=knee/2?over:(over+knee/2)**2/(2*knee);
    const aim=fromDb(-shaped*(1-1/p.ratio));
    gain+=(aim<gain?attack:release)*(aim-gain);
+   if(gain<minGain)minGain=gain;
    for(const x of ch)x[i]*=gain;
   }
+  return -db(minGain);
  }
  async function master(raw,preset,target,controls={}){
   const Offline=root.OfflineAudioContext||root.webkitOfflineAudioContext;
   if(!Offline)throw new Error('Offline audio processing is not available in this browser.');
   const sr=raw.sampleRate, p=profiles[preset]||profiles.balanced;
-  const adj=k=>clamp(Number(controls[k])||0,-6,6);
+  const adj=k=>clamp(Number(controls[k])||0,-12,12);
   const ctx=new Offline(raw.numberOfChannels,raw.length,sr);
   const src=ctx.createBufferSource();src.buffer=raw;
   const eq=(type,hz,gain=0,quality=.707)=>{const f=ctx.createBiquadFilter();f.type=type;f.frequency.value=hz;f.gain.value=gain;f.Q.value=quality;return f;};
-  const nodes=[src,eq('highpass',24),eq('lowshelf',105,p.low+adj('low')),eq('peaking',290,p.cut,.8),eq('peaking',1100,adj('mid'),.8),eq('highshelf',5600,p.high+adj('high'))];
+  const nodes=[src,eq('highpass',24),eq('lowshelf',105,p.low),eq('peaking',290,p.cut,.8),eq('highshelf',5600,p.high)];
+  if(adj('low'))nodes.push(eq('lowshelf',155,adj('low')));
+  if(adj('mid'))nodes.push(eq('peaking',1100,adj('mid'),.61));
+  if(adj('high'))nodes.push(eq('highshelf',4200,adj('high')));
   nodes.push(ctx.destination);
   nodes.slice(0,-1).forEach((node,i)=>node.connect(nodes[i+1]));src.start(0);
   const rendered=await ctx.startRendering();
-  const glue=clamp(controls.glue===undefined?.35:Number(controls.glue)/100||0,0,1);
-  if(glue>0)compress(rendered,{...p, threshold:p.threshold+8-14*glue,ratio:1+(p.ratio-1)*(.25+1.5*glue)});
+  const glue=clamp(controls.glue===undefined?.35:Number(controls.glue)/100||0,0,2);
+  let glueReduction=0;
+  if(glue>0){
+   const hard=Math.max(0,glue-1);
+   const sourceLufs=Number(controls.sourceLufs);
+   // More usable on quiet premasters while keeping the default path unchanged.
+   const correction=Number.isFinite(sourceLufs)?Math.min(0,clamp(sourceLufs+18,-24,0))*clamp((glue-.35)/.65,0,1):0;
+   glueReduction=compress(rendered,{...p,threshold:p.threshold+8-14*Math.min(1,glue)-9*hard+correction,ratio:1+(p.ratio-1)*(.25+1.5*Math.min(1,glue))+3.7*hard,attack:p.attack*(1-.60*hard),release:p.release*(1-.25*hard)});
+  }
   if(Number(controls.punch)>0)applyDrumPunch(rendered,Number(controls.punch)/100,Number(controls.sourcePeak));
   stereoWidth(rendered,clamp(controls.width===undefined?1:Number(controls.width)/100||0,0,1.6));
   const before=analyze(rendered);
@@ -175,7 +187,7 @@ function applyDrumPunch(buf, amount, sourcePeak){
   const desired=Number(target);
   const shift=clamp(desired-before.lufs,-30,20);
   const reduction=applyCeiling(rendered,fromDb(shift));
-  return {buffer:rendered,metrics:analyze(rendered),reduction,target:desired};
+  return {buffer:rendered,metrics:analyze(rendered),reduction,glueReduction,target:desired};
  }
  function stereoWidth(buf,width){
   if(buf.numberOfChannels!==2||width===1)return;
@@ -264,6 +276,7 @@ function applyDrumPunch(buf, amount, sourcePeak){
 .ref-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}.ref-values>div{border:1px solid var(--stroke);padding:7px 9px;border-radius:7px;background:#100d17}
 .ref-values dt{font-size:.81rem;color:var(--muted)}.ref-values dd{margin:1px 0 0;color:var(--accent);font-weight:750}
 @media(max-width:390px){.ref-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.master-rec{display:block;color:var(--accent);font-weight:650;font-size:.75rem}.master-rec-note{color:var(--muted);font-size:.82rem;margin:0 0 11px}.ref-values #ref-rec-punch{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -293,16 +306,17 @@ function applyDrumPunch(buf, amount, sourcePeak){
  <label><input type="radio" name="tone" value="warm"><span><b>Warm</b><small>Softer top</small></span></label>
  <label><input type="radio" name="tone" value="punch"><span><b>Punch</b><small>More impact</small></span></label>
  </fieldset>
- <fieldset class="eq"><legend>Equaliser <span>±6 dB</span></legend>
-  <label for="low">Low <output id="low-value" for="low">0 dB</output><input id="low" type="range" min="-6" max="6" step=".5" value="0"></label>
-  <label for="mid">Mid <output id="mid-value" for="mid">0 dB</output><input id="mid" type="range" min="-6" max="6" step=".5" value="0"></label>
-  <label for="high">High <output id="high-value" for="high">0 dB</output><input id="high" type="range" min="-6" max="6" step=".5" value="0"></label>
+ <fieldset class="eq"><legend>Equaliser <span>±12 dB</span></legend>
+  <label for="low">Low <output id="low-value" for="low">0 dB</output><input id="low" type="range" min="-12" max="12" step=".5" value="0" aria-describedby="rec-low"><small class="master-rec" id="rec-low">Start: 0 dB</small></label>
+  <label for="mid">Mid <output id="mid-value" for="mid">0 dB</output><input id="mid" type="range" min="-12" max="12" step=".5" value="0" aria-describedby="rec-mid"><small class="master-rec" id="rec-mid">Start: 0 dB</small></label>
+  <label for="high">High <output id="high-value" for="high">0 dB</output><input id="high" type="range" min="-12" max="12" step=".5" value="0" aria-describedby="rec-high"><small class="master-rec" id="rec-high">Start: 0 dB</small></label>
  </fieldset>
  <div class="dial-row">
-  <label class="dial" for="glue"><span class="dial-art" aria-hidden="true"><i id="glue-dial"></i></span><b>Glue</b><output id="glue-value" for="glue">35%</output><input id="glue" type="range" min="0" max="100" value="35"><small>Compression</small></label>
+  <label class="dial" for="glue"><span class="dial-art" aria-hidden="true"><i id="glue-dial"></i></span><b>Glue</b><output id="glue-value" for="glue">35%</output><input id="glue" type="range" min="0" max="200" value="35" aria-describedby="rec-glue"><small class="master-rec" id="rec-glue">Start: 50% · Compression</small></label>
   <label class="dial" for="width"><span class="dial-art" aria-hidden="true"><i id="width-dial"></i></span><b>Stereo</b><output id="width-value" for="width">100%</output><input id="width" type="range" min="0" max="160" value="100" step="5"><small>100% = original width</small></label>
-  <label class="dial punch-dial" for="punch"><span class="dial-art" aria-hidden="true"><i id="punch-dial"></i></span><b>Drum Punch</b><output id="punch-value" for="punch">0%</output><input id="punch" type="range" min="0" max="100" value="0" step="5" aria-describedby="punch-help"><small id="punch-help">Bring out kick and snare attacks</small></label>
+  <label class="dial punch-dial" for="punch"><span class="dial-art" aria-hidden="true"><i id="punch-dial"></i></span><b>Drum Punch</b><output id="punch-value" for="punch">0%</output><input id="punch" type="range" min="0" max="200" value="0" step="5" aria-describedby="rec-punch"><small class="master-rec" id="rec-punch">Start: 45% · Emphasise kick and snare attacks</small></label>
  </div>
+ <p class="master-rec-note" id="master-rec-note">Recommended starting amounts shown under the controls. Add a reference for track-specific values. Settings above 100% are intentionally strong.</p>
  <div class="target"><label for="target">Loudness target</label><select id="target">
   <option value="-14" selected>−14 LUFS · Balanced</option><option value="-12">−12 LUFS · Forward</option><option value="-10">−10 LUFS · Loud</option><option value="match">Keep source loudness</option>
  </select><span class="muted">Sample peak ceiling: −1 dBFS</span></div>
@@ -317,7 +331,7 @@ function applyDrumPunch(buf, amount, sourcePeak){
  <p id="player-help" class="player-help">Choose your own mix to enable playback.</p>
  <details class="playback-help"><summary>Timer moving but no sound?</summary><p>While it plays, turn up your device’s media volume and check where audio is routed. On iPhone, try opening this page in Safari if you’re in an in-app browser. For a quiet mix, play the master with loudness matching off.</p></details>
  <label class="level-check"><input id="matched" type="checkbox" disabled> Match loudness for A/B <small>Preview only</small></label>
- <div class="readouts"><div><span>Original loudness</span><strong id="lu-a">—</strong></div><div><span>Master loudness</span><strong id="lu-b">—</strong></div><div><span>Master peak</span><strong id="peak-b">—</strong></div></div>
+ <div class="readouts"><div><span>Original loudness</span><strong id="lu-a">—</strong></div><div><span>Master loudness</span><strong id="lu-b">—</strong></div><div><span>Master peak</span><strong id="peak-b">—</strong></div><div><span>Glue peak reduction</span><strong id="glue-reduction">—</strong></div></div>
  <div class="export"><div><h3>Export your master</h3><p class="muted detail" id="format">24-bit PCM WAV · Original timing preserved</p></div><button class="button primary" id="export" type="button" disabled>Download WAV</button></div>
 </section>
 </div>
@@ -346,17 +360,17 @@ function applyDrumPunch(buf, amount, sourcePeak){
    <div><small>Stereo width · side energy</small><strong id="ref-width"></strong></div>
   </div>
   <p class="muted detail ref-caption">Whole-track averages compared with the reference. Use them as a guide, not as EQ targets.</p>
-  <section class="ref-recommend" aria-labelledby="ref-recommend-title">
+ </div>
+  <section class="ref-recommend" id="ref-recommend" aria-labelledby="ref-recommend-title" hidden>
    <h3 id="ref-recommend-title">Recommended Settings</h3>
-   <p class="muted detail">Suggested values for the Mastering Desk based on your current master and this reference. Nothing is applied automatically.</p>
+   <p class="muted detail">Suggested values for the Mastering Desk based on your last rendered master and this reference. Nothing is applied automatically.</p>
    <dl class="ref-values">
     <div><dt>Low EQ</dt><dd id="ref-rec-low"></dd></div><div><dt>Mid EQ</dt><dd id="ref-rec-mid"></dd></div><div><dt>High EQ</dt><dd id="ref-rec-high"></dd></div>
-    <div><dt>Glue</dt><dd id="ref-rec-glue"></dd></div><div><dt>Stereo</dt><dd id="ref-rec-width"></dd></div><div><dt>Loudness target</dt><dd id="ref-rec-loud"></dd></div>
+    <div><dt>Glue</dt><dd id="ref-rec-glue"></dd></div><div><dt>Drum Punch</dt><dd id="ref-rec-punch"></dd></div><div><dt>Stereo</dt><dd id="ref-rec-width"></dd></div><div><dt>Loudness target</dt><dd id="ref-rec-loud"></dd></div>
    </dl>
    <p id="ref-rec-limit" class="muted detail"></p>
    <a href="#settings-title">Back to mastering controls</a>
   </section>
- </div>
 </section>
 <noscript><p>Enable JavaScript to use the mastering desk. Audio is processed locally in your browser.</p></noscript>
 </div>
@@ -1081,9 +1095,11 @@ function referenceMath(){
  }
  function suggest(m,r,settings,referenceLevel,masterLevel,reduction){
   const cap=(v,a,b)=>Math.min(b,Math.max(a,v));
-  const eq=(key,band)=>cap(settings[key]+(Math.abs(r[band]-m[band])<.65?0:Math.round(cap((r[band]-m[band])*.38,-2,2)*2)/2),-6,6);
+  const eq=(key,band)=>cap(settings[key]+(Math.abs(r[band]-m[band])<.65?0:Math.round(cap((r[band]-m[band])*.38,-2,2)*2)/2),-8,8);
   const crestDelta=m.crest===null||r.crest===null?0:m.crest-r.crest;
-  const glue=cap(settings.glue+(Math.abs(crestDelta)<1.25?0:Math.round(cap(crestDelta*3,-15,15))),0,100);
+  const glue=cap(settings.glue+(Math.abs(crestDelta)<1.25?0:Math.round(cap(crestDelta*3.5,-18,18))),0,100);
+  // Crest difference is a broad cue only. It isn't a drum or stem detector.
+  const punch=cap((settings.punch||0)+(crestDelta< -1.5?5*Math.round(cap(-crestDelta*9,0,35)/5):crestDelta>1.5?-5*Math.round(cap(crestDelta*5,0,20)/5):0),0,100);
   const widthDelta=r.width-m.width;
   const canWiden=m.width>1.5||widthDelta<=0;
   const width=cap(settings.width+(!canWiden||Math.abs(widthDelta)<3?0:5*Math.round(cap(widthDelta*.8,-15,15)/5)),0,160);
@@ -1092,7 +1108,7 @@ function referenceMath(){
   const targetNear=Math.abs(masterLevel-referenceLevel)<1;
   const caution=wanted>masterLevel+1.4&&(reduction<-2.5||wanted-masterLevel>3.5);
   const target=targetNear||caution?current:String(wanted);
-  return {low:eq('low','bass'),mid:eq('mid','mid'),high:eq('high','top'),glue,width,target,caution};
+  return {low:eq('low','bass'),mid:eq('mid','mid'),high:eq('high','top'),glue,punch,width,target,caution};
  }
  return {profile,match,suggest};
 }
@@ -1111,6 +1127,13 @@ function initReferenceCompare(){
  }
  function allocate(data){const u=URL.createObjectURL(data);ownURLs.push(u);return u;}
  const yieldPaint=()=>new Promise(ok=>requestAnimationFrame(()=>setTimeout(ok,0)));
+ function defaults(){
+  q('ref-recommend').hidden=true;
+  for(const k of ['low','mid','high'])q('rec-'+k).textContent='Start: 0 dB';
+  q('rec-glue').textContent='Start: 50% · Compression';
+  q('rec-punch').textContent='Start: 45% · Emphasise kick and snare attacks';
+  q('master-rec-note').textContent='Recommended starting amounts shown under the controls. Add a reference for track-specific values. Settings above 100% are intentionally strong.';
+ }
  function mark(which){active=which;for(const id of Object.keys(tracks)){buttons[id].setAttribute('aria-pressed',String(id===which));tracks[id].hidden=id!==which;}}
  function describe(delta,unit,positive,negative,epsilon){
   if(Math.abs(delta)<epsilon)return 'About the same';
@@ -1142,6 +1165,12 @@ function initReferenceCompare(){
    const eqLabel=v=>(v>0?'+':v<0?'−':'')+Math.abs(v)+' dB';
    for(const k of ['low','mid','high'])q('ref-rec-'+k).textContent=eqLabel(advice[k]);
    q('ref-rec-glue').textContent=advice.glue+'%';
+   q('ref-rec-punch').textContent=advice.punch+'%';
+   for(const k of ['low','mid','high'])q('rec-'+k).textContent='Recommended: '+eqLabel(advice[k]);
+   q('rec-glue').textContent='Recommended: '+advice.glue+'%';
+   q('rec-punch').textContent='Recommended: '+advice.punch+'%';
+   q('master-rec-note').textContent='Recommendations are based on the last rendered master and reference. Adjust the controls, then select Master track again.';
+   q('ref-recommend').hidden=false;
    q('ref-rec-width').textContent=advice.width+'%';
    q('ref-rec-loud').textContent=advice.target==='match'?'Keep source loudness':String(advice.target).replace('-','−')+' LUFS';
    q('ref-rec-limit').textContent=advice.caution?'Keep the current loudness target rather than pushing the limiter to match. The −1 dBFS ceiling stays on.':'The −1 dBFS ceiling stays on. Treat these as starting points, not a copy of the reference.';
@@ -1152,7 +1181,7 @@ function initReferenceCompare(){
  async function read(file){
   if(!file)return;
   if(file.size>100*1024*1024){setStatus('Choose a reference file under 100 MB.',true);return;}
-  const ticket=++loadToken;++syncToken;reading=true;clear();
+  const ticket=++loadToken;++syncToken;reading=true;clear();defaults();
   q('ref-clear').hidden=false;
   q('ref-name').textContent=file.name;
   setStatus('Reading the reference on this device…');
@@ -1189,8 +1218,8 @@ function initReferenceCompare(){
  }
  originalMonitor.addEventListener('play',()=>{for(const a of Object.values(tracks))a.pause();});
  fileInput.addEventListener('change',()=>{const f=fileInput.files[0];fileInput.value='';read(f);});
- q('ref-clear').addEventListener('click',()=>{++loadToken;reading=false;reference=null;q('ref-name').textContent='No reference selected';q('ref-clear').hidden=true;sync();fileInput.focus();});
- window.addEventListener('mpro:master-preview',e=>{master=e.detail?{...e.detail,lufs:loudness(e.detail.buffer,e.detail.lufs)}:null;sync();});
+ q('ref-clear').addEventListener('click',()=>{++loadToken;reading=false;reference=null;defaults();q('ref-name').textContent='No reference selected';q('ref-clear').hidden=true;sync();fileInput.focus();});
+ window.addEventListener('mpro:master-preview',e=>{if(e.detail?.resetAdvice)defaults();master=e.detail?.buffer?{...e.detail,lufs:loudness(e.detail.buffer,e.detail.lufs)}:null;sync();});
  pane.addEventListener('dragover',e=>e.preventDefault());
  pane.addEventListener('drop',e=>{e.preventDefault();read(e.dataTransfer.files[0]);});
 }
@@ -1224,6 +1253,7 @@ initReferenceCompare();
   els['lu-a'].textContent=lu(state.original?.lufs);
   els['lu-b'].textContent=lu(state.master?.lufs);
   els['peak-b'].textContent=pk(state.master?.peak);
+  q('glue-reduction').textContent=state.master?state.master.glueReduction.toFixed(1)+' dB':'—';
   els['scope-empty'].hidden=raw;
   els.format.textContent=raw?'24-bit PCM WAV · '+(state.raw.sampleRate/1000).toLocaleString('en-GB')+' kHz · '+(state.raw.numberOfChannels===1?'Mono':'Stereo'):'24-bit PCM WAV';
  }
@@ -1259,7 +1289,7 @@ initReferenceCompare();
  }
  function revoke(key){if(state[key]){URL.revokeObjectURL(state[key]);state[key]=null;}}
  function announceMaster(detail=null){window.dispatchEvent(new CustomEvent('mpro:master-preview',{detail}));}
- function clearMasterURLs(){announceMaster();revoke('masterURL');revoke('matchedURL');state.matchMode=null;}
+ function clearMasterURLs(resetAdvice=false){announceMaster(resetAdvice?{resetAdvice:true}:null);revoke('masterURL');revoke('matchedURL');state.matchMode=null;}
  function activePreview(){
   if(els.matched.checked&&state.matchedURL&&state.mode===state.matchMode)return state.matchedURL;
   return state.mode==='master'?state.masterURL:state.originalURL;
@@ -1307,7 +1337,7 @@ initReferenceCompare();
   if(!b.length||b.duration<.08)throw Error('Choose a file at least a fraction of a second long.');
   if(b.numberOfChannels>2)throw Error('Export a mono or stereo mix and try again.');
   if(b.duration>360.01||b.length*b.numberOfChannels>36_000_000)throw Error('This version accepts tracks up to 6 minutes; very high sample rates may need a shorter file.');
-  stop(true);revoke('originalURL');clearMasterURLs();
+  stop(true);revoke('originalURL');clearMasterURLs(true);
   state.originalURL=URL.createObjectURL(file);
   state.raw=b;state.wet=null;state.master=null;state.mode='original';state.shaped=null;
   state.name=name;state.original=d.analyze(b);state.flat=d.wavePeaks(b,410);
@@ -1343,10 +1373,10 @@ initReferenceCompare();
    const tone=document.querySelector('input[name=tone]:checked').value;
    const goal=els.target.value==='match'?state.original.lufs:Number(els.target.value);
    const opts=Object.fromEntries(['low','mid','high','glue','width','punch'].map(key=>[key,Number(q(key).value)]));
-   opts.sourcePeak=d.fromDb(state.original.peak);
+   opts.sourcePeak=d.fromDb(state.original.peak);opts.sourceLufs=state.original.lufs;
    const out=await d.master(state.raw,tone,goal,opts);
    clearMasterURLs();
-   state.wet=out.buffer;state.master=out.metrics;state.shaped=d.wavePeaks(out.buffer,410);
+   state.wet=out.buffer;state.master={...out.metrics,glueReduction:out.glueReduction};state.shaped=d.wavePeaks(out.buffer,410);
    state.masterURL=URL.createObjectURL(d.pcmWave(out.buffer,16));
    announceMaster({buffer:out.buffer,lufs:out.metrics.lufs,url:state.masterURL,reduction:out.reduction,settings:{...opts,target:els.target.value}});
    const delta=out.metrics.lufs-state.original.lufs;
