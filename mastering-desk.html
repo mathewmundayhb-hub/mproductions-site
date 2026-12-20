@@ -103,7 +103,7 @@
      <label for="v-key">Key<select id="v-key"><option value="chromatic" selected>Chromatic</option><option value="0">C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">D♯ / E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯ / G♭</option><option value="7">G</option><option value="8">G♯ / A♭</option><option value="9">A</option><option value="10">A♯ / B♭</option><option value="11">B</option></select></label>
      <label for="v-scale">Scale<select id="v-scale" disabled><option value="major">Major</option><option value="minor">Natural minor</option></select></label>
     </div>
-    <label class="v-slider" for="v-strength"><span>Tuning harshness <output id="v-strength-value" for="v-strength">0%</output></span><input id="v-strength" type="range" min="0" max="100" value="0"><small>Off by default · Raise for stronger lead tuning</small></label>
+    <label class="v-slider" for="v-strength"><span>Tuning harshness <output id="v-strength-value" for="v-strength">0%</output></span><input id="v-strength" type="range" min="0" max="100" value="0"><small>Off by default · 25–50% keeps slides and vibrato · Higher gives a harder effect</small></label>
    </div>
   </section>
   <section class="panel" aria-labelledby="vocal-preset-title">
@@ -122,11 +122,12 @@
     <div id="v-choir-controls" class="v-choir-controls" hidden>
      <label for="v-harmony-mode">Choir harmony<select id="v-harmony-mode">
       <option value="thirds">3rds · one upper third</option>
-      <option value="fifths">5ths</option>
-      <option value="both" selected>3rds + 5ths</option>
+      <option value="fifths">5ths · one upper fifth</option>
+      <option value="both" selected>3rds + 5ths · two voices</option>
+      <option value="off">Off · use octaves only</option>
      </select></label>
-     <label class="v-slider" for="v-lower"><span>Lower octave <output id="v-lower-value" for="v-lower">34%</output></span><input id="v-lower" type="range" min="0" max="100" step="1" value="34"><small>Level of the deeper voice in the choir stack.</small></label>
-     <label class="v-slider" for="v-octave"><span>Upper octave <output id="v-octave-value" for="v-octave">28%</output></span><input id="v-octave" type="range" min="0" max="100" step="1" value="28"><small>Level of the voice one octave above, independent of Layer level.</small></label>
+     <label class="v-slider" for="v-lower"><span>Lower octave <output id="v-lower-value" for="v-lower">0%</output></span><input id="v-lower" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Off at 0% · near lead level at 100% · louder above 100%</small></label>
+     <label class="v-slider" for="v-octave"><span>Upper octave <output id="v-octave-value" for="v-octave">0%</output></span><input id="v-octave" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Off at 0% · near lead level at 100% · louder above 100%</small></label>
     </div>
     <label id="v-harmony-label" class="level-check"><input id="v-harmony-only" type="checkbox"> Harmonies only <small>Mute the lead</small></label>
    </div>
@@ -336,7 +337,57 @@ function vocalEngine(){
   }
   return out;
  }
- function shift(x,sr,pitch,ranges,ratios,voicedOnly=false,protectLead=false){
+ // Lead uses an offline local note center. At natural strengths, tune the
+ // center of a held vowel rather than every waver, and preserve fast scoops.
+ function leadRatios(pitch,sr,key,mode,amount){
+  const {frames,hop,confidence}=pitch;
+  const out=new Float32Array(frames.length).fill(1);
+  if(amount<=0)return out;
+  const amount01=clamp(amount,0,1), hard=clamp((amount01-.55)/.45,0,1)**1.35;
+  const rad=Math.max(3,Math.round((.060-.035*hard)*sr/hop));
+  const raw=Float32Array.from(frames,f=>f?midi(f):0);
+  const offsets=new Float32Array(raw.length);
+  let hold=null;
+  const window=[];
+  for(let i=0;i<raw.length;i++){
+   const f=raw[i];
+   if(!f){hold=null;continue;}
+   window.length=0;
+   let left=i,right=i;
+   while(left>Math.max(0,i-rad)&&raw[left-1]&&Math.abs(raw[left]-raw[left-1])<1.5)left--;
+   while(right<Math.min(raw.length-1,i+rad)&&raw[right+1]&&Math.abs(raw[right+1]-raw[right])<1.5)right++;
+   if(right-left<2){hold=null;continue;}
+   for(let j=left;j<=right;j++)window.push(raw[j]);
+   window.sort((a,b)=>a-b);
+   const count=window.length,center=(window[(count-1)>>1]+window[count>>1])*.5;
+   const trim=Math.floor(count*.14);
+   const span=window[count-1-trim]-window[trim];
+   const stability=1-clamp((span-(.46+.50*hard))/(.98+.20*hard),0,1);
+   const target=note(hz(center),key,mode);
+   if(hold===null||Math.abs(hold-center)-Math.abs(target-center)>.24-.14*hard)hold=target;
+   const conf=clamp(((confidence?.[i]||0)-.64)/.226,0,1);
+   const edge=clamp(Math.min(i-left,right-i)/Math.max(1,rad*.6),0,1);
+   const rest=conf*(stability*(1-hard)+hard)*(.24+.76*edge);
+   const vowel=center+(f-center)*hard;
+   const requested=clamp(hold-vowel,-1.45-.65*hard,1.45+.65*hard);
+   offsets[i]=requested*amount01*rest;
+  }
+  const smooth=Math.max(1,Math.round((.043-.029*hard)*sr/hop));
+  for(let i=0;i<raw.length;i++){
+   if(!raw[i])continue;
+   let v=offsets[i]*(smooth+1),total=smooth+1;
+   for(const dir of [-1,1]){
+    for(let j=1;j<=smooth;j++){
+     const k=i+j*dir,prior=k-dir;
+     if(!raw[k]||Math.abs(raw[k]-raw[prior])>1.5)break;
+     const w=smooth+1-j;v+=offsets[k]*w;total+=w;
+    }
+   }
+   out[i]=Math.pow(2,v/(12*total));
+  }
+  return out;
+ }
+ function shift(x,sr,pitch,ranges,ratios,voicedOnly=false,protectLead=false,grainRate=1){
   const output=voicedOnly?new Float32Array(x.length):x.slice();
   const engage=protectLead?Float32Array.from(ratios,(v,i)=>{
    // Leave consonants, unsteady pitch and already-close notes untouched.
@@ -355,12 +406,13 @@ function vocalEngine(){
     const frame=clamp(Math.round(y/pitch.hop),a,b);
     const scale=clamp(ratios[frame]||1,.43,2.25);
     const inf=sr/pitch.frames[frame];
-    const radius=Math.max(4,Math.floor(Math.max(p*1.1,inf/scale*.68)));
+    const radius=Math.max(4,Math.floor(Math.max(p*1.1/grainRate,inf/scale*.68)));
     for(let off=-radius;off<=radius;off++){
-     const j=center+off-start,i=anchor+off;
+     const j=center+off-start,i=anchor+off*grainRate;
      if(j<0||j>=len||i<0||i>=x.length)continue;
      const w=.5+.5*Math.cos(Math.PI*off/(radius+1));
-     accum[j]+=x[i]*w;weight[j]+=w;
+     const a=Math.floor(i),b=Math.min(a+1,x.length-1);
+     accum[j]+=(x[a]+(x[b]-x[a])*(i-a))*w;weight[j]+=w;
     }
     y+=inf/scale;
    }
@@ -383,19 +435,20 @@ function vocalEngine(){
   const ranges=needsPitch?prepare(x,sr,pitch):[];
   const coverage=pitch.frames.length?pitch.frames.reduce((n,v)=>n+(v?1:0),0)/pitch.frames.length:0;
   progress(37);
-  const lead=amount>0&&ranges.length?shift(x,sr,pitch,ranges,buildRatios(pitch,key,scale,amount),false,true):x;
-  const leadGain=options.layersOnly&&preset==='choir'?0:preset==='choir'?.64:preset==='gang'?.49:.83;
+  const lead=amount>0&&ranges.length?shift(x,sr,pitch,ranges,leadRatios(pitch,sr,key,scale,amount),false,true):x;
+  const choirLead=.64;
+  const leadGain=options.layersOnly&&preset==='choir'?0:preset==='choir'?choirLead:preset==='gang'?.49:.83;
   const l=Float32Array.from(lead,v=>v*leadGain),r=l.slice();
   // steps, cents, delay, pan, level, colour. Choir shifts diatonic degrees,
   // independently of the lead correction amount. Unvoiced noise is kept on the lead.
-  const thirds=[[2,0,.016,-.10,.81,.58,undefined,.0047]];
-  const fifths=[[4,0,.039,.25,.64,.49,undefined,.008]];
-  const harmony=options.harmony==='thirds'?thirds:options.harmony==='fifths'?fifths:[...thirds,...fifths];
-  const octave=clamp(options.octaveLevel===undefined?28:Number(options.octaveLevel)||0,0,100)/100;
-  const lower=clamp(options.lowerOctave===undefined?34:Number(options.lowerOctave)||0,0,100)/100;
+  const thirds=[[2,0,.008,-.09,.81,.58,undefined,.09]];
+  const fifths=[[4,0,.008,.12,.64,.49,undefined,.11]];
+  const harmony=options.harmony==='thirds'?thirds:options.harmony==='fifths'?fifths:options.harmony==='off'?[]:[...thirds,...fifths];
+  const octave=clamp(Number(options.octaveLevel)||0,0,200)/100;
+  const lower=clamp(Number(options.lowerOctave)||0,0,200)/100;
   const choirLayers=[...harmony];
-  if(lower>0)choirLayers.push([-7,0,.027,.43,.79,.23,lower,.007]);
-  if(octave>0)choirLayers.push([7,0,.052,-.41,.75,.76,octave,.009]);
+  if(lower>0)choirLayers.push([-7,0,.023,.28,1,.23,lower,.15]);
+  if(octave>0)choirLayers.push([7,0,.040,-.28,1,.76,octave,.18]);
   const layers={
    gaze:[[0,-11,.023,-.76,.31,.5],[0,13,.041,.76,.27,.62]],
    choir:choirLayers,
@@ -407,20 +460,22 @@ function vocalEngine(){
    const voiced=preset==='choir';
    const level=octaveAmount===undefined?blend:octaveAmount;
    if(voiced&&(!ranges.length||level===0))return;
-   const v=ranges.length?shift(x,sr,pitch,ranges,buildRatios(pitch,key,scale,amount,steps,cents,voiced),voiced):x;
+   const v=ranges.length?shift(x,sr,pitch,ranges,buildRatios(pitch,key,scale,amount,steps,cents,voiced),voiced,false,octaveAmount===undefined?1:steps>0?2:.5):x;
    if(v&&level>0){
     const offset=Math.round(delay*sr), ang=(pan+1)*Math.PI/4;
-    const lv=vol*level*Math.cos(ang),rv=vol*level*Math.sin(ang);
+    const lp=Math.cos(ang),rp=Math.sin(ang);
+    const independent=octaveAmount!==undefined;
+    const lv=vol*level*lp,rv=vol*level*rp;
     const bassK=1-Math.exp(-2*Math.PI*(110+55*colour)/sr);
     const topK=1-Math.exp(-2*Math.PI*(1700+3700*colour)/sr);
-    const sideDelay=Math.round(width*sr),ring=new Float32Array(Math.max(1,sideDelay));
-    let low=0,body=0,energy=0;
+    const widthK=1-Math.exp(-2*Math.PI*650/sr);
+    let low=0,body=0,sideState=0,energy=0,leadEnergy=0;
     for(let j=offset;j<l.length;j++){
      const t=j-offset;
      // Crowd timing varies slightly per voice rather than repeating a single clone.
      const wobble=preset==='gang'?sr*(.0016+.0002*i)*Math.sin(t*(.000038+i*.000004)+1.48*i):0;
      const pos=clamp(t+wobble,0,v.length-2), idx=Math.floor(pos);
-     const raw=v[idx]+(v[idx+1]-v[idx])*(pos-idx);
+     const raw=independent?v[t]:v[idx]+(v[idx+1]-v[idx])*(pos-idx);
      low+=(raw-low)*bassK;
      const hp=raw-low;body+=(hp-body)*topK;
      const tone=body*(.71+.29*colour)+(hp-body)*(.32+.55*colour);
@@ -428,10 +483,27 @@ function vocalEngine(){
      if(preset==='gang')y=Math.tanh(tone*(3.4+i*.32))*.58;
      else if(preset==='choir')y=tone*.96+low*.11;
      else y=raw;
-     // One harmony source, with a quiet same-pitch short delay in the opposite channel.
-     let yr=y;
-     if(sideDelay){const i=(j-offset)%sideDelay;yr=.79*y+.21*ring[i];ring[i]=y;}
-     l[j]+=y*lv;r[j]+=yr*rv;energy+=y*y;
+     // A single shifted voice: opposite broad stereo tone, no delayed double.
+     sideState+=(y-sideState)*widthK;
+     const side=(y-sideState)*width;
+     if(independent){
+      // The octave's position is stable here (no wobble), so reuse the
+      // shifted buffer for the coloured mono voice, with no extra allocation.
+      v[t]=y;
+      energy+=y*y;
+      leadEnergy+=lead[t]*lead[t];
+     }else{
+      l[j]+=(y+side)*lv;r[j]+=(y-side)*rv;energy+=y*y;
+     }
+    }
+    if(independent&&energy>1e-7){
+     const gain=clamp(Math.sqrt(leadEnergy/energy)*choirLead*Math.SQRT2,.18,8)*level;
+     sideState=0;
+     for(let j=offset;j<l.length;j++){
+      const y=v[j-offset];sideState+=(y-sideState)*widthK;
+      const side=(y-sideState)*width;
+      l[j]+=(y+side)*lp*gain;r[j]+=(y-side)*rp*gain;
+     }
     }
     if(energy>1e-7)audible++;
    }
@@ -439,7 +511,7 @@ function vocalEngine(){
   });
   return {left:l,right:r,coverage,layerCount:audible};
  }
- return {detect,note,harmonize,hz,render,prepare,shift,buildRatios};
+ return {detect,note,harmonize,hz,render,prepare,shift,buildRatios,leadRatios};
 }
 if(typeof module!=='undefined')module.exports=vocalEngine;
 
@@ -467,7 +539,7 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
   clean:{note:'A shiny top and light compression keep the vocal up front without flattening the performance.',hp:82,low:-.6,mid:1.5,high:2.6,band:2900,q:.7,comp:-17,ratio:2.2,attack:.014,drive:0,wet:.13,reverb:.42,tail:.42,out:.99},
   distorted:{note:'A tighter low end and driven saturation for grit and definition on harsh vocals.',hp:111,low:-2,mid:2.4,high:-1.6,band:1800,q:.85,comp:-20,ratio:4.1,attack:.006,drive:6.5,wet:.085,reverb:.32,tail:.35,out:.93},
   compressed:{note:'Fast, strong compression pulls the quiet syllables forward and holds peaks in place.',hp:78,low:-.2,mid:1.1,high:1.1,band:2300,q:.8,comp:-27,ratio:9,attack:.003,drive:0,wet:.09,reverb:.36,tail:.36,out:.98},
-  choir:{note:'Choose your key and scale. 3rds adds one voice a third above. Upper and lower octaves add a separate choir stack.',hp:86,low:-.7,mid:-.4,high:1.8,band:630,q:.72,comp:-18,ratio:2.7,attack:.017,drive:0,wet:.27,reverb:1.73,tail:1.5,out:.95},
+  choir:{note:'Choose your key and scale. 3rds and 5ths each add one voice. Raise either octave to build a stack.',hp:48,low:-.7,mid:-.4,high:1.8,band:630,q:.72,comp:-18,ratio:2.7,attack:.017,drive:0,wet:.27,reverb:1.73,tail:1.5,out:.95},
   gang:{note:'Six staggered voices differ in pitch, placement and tone for a rough group shout. Works best on a loud, shouted take.',hp:124,low:-.9,mid:3.25,high:-1.25,band:1600,q:.76,comp:-23,ratio:6.5,attack:.006,drive:3.7,wet:.16,reverb:.39,tail:.42,out:.94}
  };
  const state={raw:null,sr:48000,busy:false,wetURL:null,playURL:null,dryURL:null,name:'vocal'};
@@ -603,7 +675,7 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
   if(!state.raw||state.busy)return;
   const p=selected();
   if(p==='choir'&&q('v-key').value==='chromatic'){say('Choose the song key and scale for in-key harmonies. The lead can stay untuned.',true);q('v-key').focus();return;}
-  if(p==='choir'&&q('v-harmony-only').checked&&!Number(q('v-layer-level').value)&&!Number(q('v-octave').value)&&!Number(q('v-lower').value)){say('Raise the harmony level or either octave to hear the added voices.',true);return;}
+  if(p==='choir'&&q('v-harmony-only').checked&&(q('v-harmony-mode').value==='off'||!Number(q('v-layer-level').value))&&!Number(q('v-octave').value)&&!Number(q('v-lower').value)){say('Raise the harmony level or either octave to hear the added voices.',true);return;}
   state.busy=true;clearWet();enable();progress(2);
   q('v-dry').pause();say('Processing locally. Longer vocals take a little more time.');
   try{
@@ -613,7 +685,8 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
    const layer=await layerRender({preset,key,scale,amount,layerLevel:Number(q('v-layer-level').value),harmony:q('v-harmony-mode').value,octaveLevel:Number(q('v-octave').value),lowerOctave:Number(q('v-lower').value),layersOnly});
    if(layersOnly&&!layer.layerCount)throw Error('No stable sung notes were found. Try an isolated, clearly pitched vocal for Choir.');
    progress(85);
-   const out=await color(layer,presets[preset]);
+   const profile=presets[preset];
+   const out=await color(layer,preset==='choir'&&layer.layerCount===1?{...profile,wet:.13}:profile);
    progress(96);
    state.playURL=URL.createObjectURL(m.pcmWave(out,16));
    state.wetURL=URL.createObjectURL(m.wav24(out));
@@ -625,7 +698,7 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
    if((preset==='choir'||amount>0)&&layer.coverage<.08)say('Processed. Very little stable pitch was detected. Tuning and harmonies need a clear, pitched solo take.');
    else if(preset==='choir'&&layer.layerCount>0){
     const keyName=q('v-key').selectedOptions[0].textContent;
-    say('Choir ready in '+keyName+' '+(scale==='minor'?'minor':'major')+'. '+(layersOnly?'Listening to the added voices only.':'The added voices are mixed with the lead.'));
+    say('Choir ready in '+keyName+' '+(scale==='minor'?'minor':'major')+'. '+layer.layerCount+(layer.layerCount===1?' added voice':' added voices')+(layersOnly?' · lead muted.':' · lead included.'));
    }else say('Vocal ready. Play the processed take or download your WAV.');
   }catch(e){say(e.message||'Could not process the vocal on this device.',true);}
   finally{state.busy=false;enable();}
@@ -634,8 +707,8 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
  const drop=q('v-drop');
  for(const type of ['dragenter','dragover'])drop.addEventListener(type,e=>{e.preventDefault();if(!state.busy)drop.classList.add('drag');});
  for(const type of ['dragleave','drop'])drop.addEventListener(type,e=>{e.preventDefault();drop.classList.remove('drag');if(type==='drop')loadFile(e.dataTransfer.files[0]);});
- q('v-lower').addEventListener('input',()=>{const value=q('v-lower').value;q('v-lower-value').textContent=value+'%';q('v-lower').setAttribute('aria-valuetext',value+' percent');});
- q('v-octave').addEventListener('input',()=>{const value=q('v-octave').value;q('v-octave-value').textContent=value+'%';q('v-octave').setAttribute('aria-valuetext',value+' percent');});
+ q('v-lower').addEventListener('input',()=>{const value=q('v-lower').value;q('v-lower-value').textContent=value+'%';q('v-lower').setAttribute('aria-valuetext',(Number(value)?value+' percent of lead':'Off'));});
+ q('v-octave').addEventListener('input',()=>{const value=q('v-octave').value;q('v-octave-value').textContent=value+'%';q('v-octave').setAttribute('aria-valuetext',(Number(value)?value+' percent of lead':'Off'));});
  q('v-layer-level').addEventListener('input',()=>{q('v-layer-value').textContent=q('v-layer-level').value+'%';});
  q('v-strength').addEventListener('input',()=>{q('v-strength-value').textContent=q('v-strength').value+'%';q('v-strength').setAttribute('aria-valuetext',q('v-strength').value+' percent');});
  for(const x of fields.slice(1))x.addEventListener('change',()=>{
