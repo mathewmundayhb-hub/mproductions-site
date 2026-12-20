@@ -6,7 +6,223 @@
 <meta name="description" content="A private, browser-based mastering desk with loudness control, A/B comparison and 24-bit WAV export.">
 <title>Mastering Desk · Mproductions</title>
 <link rel="stylesheet" href="/assets/mastering/style.css">
-<script src="/assets/mastering/dsp.js" defer></script>
+<script>
+/* Pure browser-local mastering DSP. Tone and dynamics are rendered by Web Audio. */
+((root) => {
+ 'use strict';
+ const db = x => x > 0 ? 20 * Math.log10(x) : -Infinity;
+ const fromDb = x => Math.pow(10, x / 20);
+ const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
+ const profiles = {
+  balanced: {low:.55, high:.9, cut:0, threshold:-19, ratio:1.8, attack:.019, release:.19},
+  warm: {low:1.6, high:-1.15, cut:-.6, threshold:-20, ratio:2, attack:.018, release:.22},
+  punch: {low:1.25, high:1.35, cut:-.95, threshold:-24, ratio:2.8, attack:.026, release:.145}
+ };
+// Bands steer linked transient gains. No sample replacement, stem split, or
+// gain boost on sustained notes. Operates in-place on the rendered copy.
+function applyDrumPunch(buf, amount, sourcePeak){
+ const strength=Math.max(0,Math.min(1,Number(amount)||0));
+ if(!strength)return;
+ const sr=buf.sampleRate,l=buf.getChannelData(0),dual=buf.numberOfChannels===2,r=dual?buf.getChannelData(1):l;
+ function biquad(hz,high){
+  const w=2*Math.PI*Math.min(hz,sr*.45)/sr,c=Math.cos(w),a=Math.sin(w)*Math.SQRT1_2,k=1/(1+a);
+  const b=(1+(high?c:-c))*.5*k,b1=(high?-2:2)*b,a1=-2*c*k,a2=(1-a)*k;
+  let s1=0,s2=0;
+  return v=>{const y=b*v+s1;s1=b1*v-a1*y+s2;s2=b*v-a2*y;return y;};
+ }
+ const band=(a,b)=>{const h=biquad(a,true),p=biquad(b,false);return v=>p(h(v));};
+ const leftKick=band(43,132),rightKick=band(43,132);
+ const leftSnap=band(1120,5200),rightSnap=band(1120,5200);
+ const leftBody=band(157,710),rightBody=band(157,710);
+ const coef=ms=>1-Math.exp(-1000/(ms*sr));
+ const attack=coef(2.3),release=coef(13),memory=coef(55),up=coef(2.4),down=coef(17);
+ const floor=Math.max(.0005,Math.min(1,sourcePeak||.35)*.008);
+ const onset=()=>{
+  let fast=0,slow=0;
+  return v=>{
+   v=Math.abs(v);fast+=(v>fast?attack:release)*(v-fast);slow+=memory*(v-slow);
+   return Math.max(0,(fast-1.28*slow-floor)/(fast+.7*slow+floor));
+  };
+ };
+ const kick=onset(),snap=onset(),body=onset();
+ let gk=0,gs=0;
+ for(let i=0;i<l.length;i++){
+  const a=l[i],b=r[i];
+  const ka=leftKick(a),kb=dual?rightKick(b):ka;
+  const sa=leftSnap(a),sb=dual?rightSnap(b):sa;
+  const kt=kick((ka+kb)*.5);
+  const ba=leftBody(a),bb=dual?rightBody(b):ba;
+  const st=snap((sa+sb)*.5),bt=body((ba+bb)*.5);
+  const wantK=1.29*strength*kt;
+  // Require a broadband transient to prefer snare over a sustained bright sound.
+  const wantS=1.34*strength*(.72*Math.sqrt(st*bt)+.28*bt);
+  gk+=(wantK>gk?up:down)*(wantK-gk);
+  gs+=(wantS>gs?up:down)*(wantS-gs);
+  l[i]=a+gk*ka+gs*(sa+.54*ba);
+  if(dual)r[i]=b+gk*kb+gs*(sb+.54*bb);
+ }
+}
+
+ function kCoefficients(sr){
+  let k=Math.tan(Math.PI*1681.974450955533/sr), q=.7071752369554196, a=1+k/q+k*k;
+  const vh=Math.pow(10,3.999843853973347/20), vb=Math.pow(vh,.4996667741545416);
+  const shelf=[(vh+vb*k/q+k*k)/a,2*(k*k-vh)/a,(vh-vb*k/q+k*k)/a,2*(k*k-1)/a,(1-k/q+k*k)/a];
+  k=Math.tan(Math.PI*38.13547087602444/sr);q=.5003270373238773;a=1+k/q+k*k;
+  return [shelf,[1,-2,1,2*(k*k-1)/a,(1-k/q+k*k)/a]];
+ }
+ function analyze(buf){
+  const sr=buf.sampleRate, n=buf.length;
+  const hop=Math.max(1,Math.round(sr*.1));
+  const slab=new Float64Array(Math.ceil(n/hop));
+  const [a,b]=kCoefficients(sr);
+  let peak=0;
+  for(let c=0;c<buf.numberOfChannels;c++){
+   const x=buf.getChannelData(c);
+   let s1=0,s2=0,t1=0,t2=0;
+   for(let k=0;k<slab.length;k++){
+    const end=Math.min((k+1)*hop,n);
+    let energy=0;
+    for(let i=k*hop;i<end;i++){
+     const v=Number.isFinite(x[i])?x[i]:0;
+     const abs=Math.abs(v);if(abs>peak)peak=abs;
+     const y=a[0]*v+s1;s1=a[1]*v-a[3]*y+s2;s2=a[2]*v-a[4]*y;
+     const z=b[0]*y+t1;t1=b[1]*y-b[3]*z+t2;t2=b[2]*y-b[4]*z;
+     energy+=z*z;
+    }
+    slab[k]+=energy;
+   }
+  }
+  const absGate=Math.pow(10,(-70+.691)/10);
+  const kept=[];
+  if(n<4*hop){
+   const e=slab.reduce((u,v)=>u+v,0)/Math.max(1,n);
+   if(e>=absGate)kept.push(e);
+  }else{
+   for(let k=0;k*hop+4*hop<=n;k++){
+    const e=(slab[k]+slab[k+1]+slab[k+2]+slab[k+3])/(4*hop);
+    if(e>=absGate)kept.push(e);
+   }
+  }
+  const avg=arr=>arr.reduce((x,y)=>x+y,0)/Math.max(1,arr.length);
+  const relative=avg(kept)*.1;
+  const p=avg(kept.filter(e=>e>=relative));
+  return { lufs:p>0?-.691+10*Math.log10(p):-Infinity, peak:db(peak) };
+ }
+ // Shared gain for all channels; 5 ms sliding look-ahead plus 75 ms release.
+ function applyCeiling(buf,gain,ceiling=fromDb(-1)){
+  const n=buf.length;
+  const channels=Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i));
+  const ahead=Math.max(1,Math.round(buf.sampleRate*.005)), size=ahead+3;
+  const ids=new Int32Array(size), vals=new Float32Array(size);
+  let head=0, tail=0, added=-1, envelope=1, minGain=1;
+  const release=1-Math.exp(-1/(buf.sampleRate*.075));
+  for(let i=0;i<n;i++){
+   while(head<tail && ids[head%size]<i)head++;
+   const until=Math.min(n-1,i+ahead);
+   while(added<until){
+    added++;
+    let max=0;
+    for(const ch of channels) max=Math.max(max,Math.abs(ch[added])*gain||0);
+    while(tail>head && vals[(tail-1)%size]<=max)tail--;
+    ids[tail%size]=added;vals[tail%size]=max;tail++;
+   }
+   const peak=vals[head%size];
+   const desired=peak>ceiling?ceiling/peak:1;
+   envelope=desired<envelope?desired:envelope+release*(desired-envelope);
+   minGain=Math.min(minGain,envelope);
+   for(const ch of channels){
+    const v=ch[i]*gain*envelope;
+    ch[i]=Number.isFinite(v)?clamp(v,-ceiling,ceiling):0;
+   }
+  }
+  return db(minGain);
+ }
+ function compress(buf,p){
+  const ch=Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i)),sr=buf.sampleRate;
+  const attack=1-Math.exp(-1/(sr*p.attack)),release=1-Math.exp(-1/(sr*p.release));
+  let mean=0,gain=1;
+  const knee=10;
+  for(let i=0;i<buf.length;i++){
+   let peak=0;
+   for(const x of ch)peak=Math.max(peak,Math.abs(x[i])||0);
+   const sq=peak*peak;
+   mean+=(sq>mean?attack:release)*(sq-mean);
+   const over=10*Math.log10(Math.max(1e-14,mean))-p.threshold;
+   const shaped=over<=-knee/2?0:over>=knee/2?over:(over+knee/2)**2/(2*knee);
+   const aim=fromDb(-shaped*(1-1/p.ratio));
+   gain+=(aim<gain?attack:release)*(aim-gain);
+   for(const x of ch)x[i]*=gain;
+  }
+ }
+ async function master(raw,preset,target,controls={}){
+  const Offline=root.OfflineAudioContext||root.webkitOfflineAudioContext;
+  if(!Offline)throw new Error('Offline audio processing is not available in this browser.');
+  const sr=raw.sampleRate, p=profiles[preset]||profiles.balanced;
+  const adj=k=>clamp(Number(controls[k])||0,-6,6);
+  const ctx=new Offline(raw.numberOfChannels,raw.length,sr);
+  const src=ctx.createBufferSource();src.buffer=raw;
+  const eq=(type,hz,gain=0,quality=.707)=>{const f=ctx.createBiquadFilter();f.type=type;f.frequency.value=hz;f.gain.value=gain;f.Q.value=quality;return f;};
+  const nodes=[src,eq('highpass',24),eq('lowshelf',105,p.low+adj('low')),eq('peaking',290,p.cut,.8),eq('peaking',1100,adj('mid'),.8),eq('highshelf',5600,p.high+adj('high'))];
+  nodes.push(ctx.destination);
+  nodes.slice(0,-1).forEach((node,i)=>node.connect(nodes[i+1]));src.start(0);
+  const rendered=await ctx.startRendering();
+  const glue=clamp(controls.glue===undefined?.35:Number(controls.glue)/100||0,0,1);
+  if(glue>0)compress(rendered,{...p, threshold:p.threshold+8-14*glue,ratio:1+(p.ratio-1)*(.25+1.5*glue)});
+  if(Number(controls.punch)>0)applyDrumPunch(rendered,Number(controls.punch)/100,Number(controls.sourcePeak));
+  stereoWidth(rendered,clamp(controls.width===undefined?1:Number(controls.width)/100||0,0,1.6));
+  const before=analyze(rendered);
+  if(!Number.isFinite(before.lufs))throw new Error('There is not enough audible signal to master.');
+  const desired=Number(target);
+  const shift=clamp(desired-before.lufs,-30,20);
+  const reduction=applyCeiling(rendered,fromDb(shift));
+  return {buffer:rendered,metrics:analyze(rendered),reduction,target:desired};
+ }
+ function stereoWidth(buf,width){
+  if(buf.numberOfChannels!==2||width===1)return;
+  const l=buf.getChannelData(0),r=buf.getChannelData(1);
+  for(let i=0;i<buf.length;i++){
+   const mid=(l[i]+r[i])*.5,side=(l[i]-r[i])*.5*width;
+   l[i]=mid+side;r[i]=mid-side;
+  }
+ }
+ function wavePeaks(buf,bins){
+  const out=new Float32Array(bins);
+  const n=buf.length, channels=Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i));
+  for(let j=0;j<bins;j++){
+   let peak=0;
+   const start=Math.floor(j*n/bins),end=Math.min(n,Math.ceil((j+1)*n/bins));
+   const step=Math.max(1,Math.floor((end-start)/390));
+   for(let i=start;i<end;i+=step)for(const ch of channels)peak=Math.max(peak,Math.abs(ch[i]));
+   out[j]=peak;
+  }
+  return out;
+ }
+ function pcmWave(buf, depth=24, gain=1){
+  const c=buf.numberOfChannels,n=buf.length,sr=buf.sampleRate,bps=depth===16?2:3,bytes=n*c*bps;
+  const header=new DataView(new ArrayBuffer(44));
+  const ascii=(off,s)=>{for(let i=0;i<s.length;i++)header.setUint8(off+i,s.charCodeAt(i));};
+  ascii(0,'RIFF');header.setUint32(4,36+bytes,true);ascii(8,'WAVE');ascii(12,'fmt ');
+  header.setUint32(16,16,true);header.setUint16(20,1,true);header.setUint16(22,c,true);
+  header.setUint32(24,sr,true);header.setUint32(28,sr*c*bps,true);header.setUint16(32,c*bps,true);header.setUint16(34,depth,true);
+  ascii(36,'data');header.setUint32(40,bytes,true);
+  const parts=[header.buffer], channels=Array.from({length:c},(_,i)=>buf.getChannelData(i));
+  for(let off=0;off<n;off+=65536){
+   const end=Math.min(off+65536,n),chunk=new Uint8Array((end-off)*c*bps);let j=0;
+   for(let i=off;i<end;i++)for(let ch=0;ch<c;ch++){
+    const v=Number.isFinite(channels[ch][i])?channels[ch][i]*gain:0;
+    const x=Math.round((bps===2?32767:8388607)*clamp(v,-1,1));
+    chunk[j++]=x&255;chunk[j++]=(x>>8)&255;if(bps===3)chunk[j++]=(x>>16)&255;
+   }
+   parts.push(chunk);
+  }
+  return new Blob(parts,{type:'audio/wav'});
+ }
+ const wav24=buf=>pcmWave(buf);
+ root.MasteringDSP={analyze,fromDb,applyCeiling,master,stereoWidth,wavePeaks,wav24,pcmWave,profiles};
+ if(typeof module!=='undefined')module.exports=root.MasteringDSP;
+})(typeof window!=='undefined'?window:globalThis);
+
+</script>
 <script defer src="/assets/studio-menu.js"></script>
 <style>
 [hidden]{display:none!important}
@@ -42,6 +258,12 @@
 .ref-metrics strong{margin-top:4px;font-size:.97rem}.ref-caption{margin:9px 0 0}
 @media(max-width:520px){.ref-metrics{grid-template-columns:1fr}.ref-metrics>div{display:flex;gap:7px;justify-content:space-between;align-items:center}.ref-metrics strong{margin:0;text-align:right}}
 .ref-panel .ref-error{color:#ffb2bc}
+.punch-dial{grid-column:1/-1}.punch-dial input{width:100%}
+.ref-recommend{border-top:1px solid var(--stroke);margin-top:16px;padding-top:13px}.ref-recommend h3{margin:0 0 5px}
+.ref-recommend a{color:var(--lav);display:inline-flex;align-items:center;min-height:44px}
+.ref-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}.ref-values>div{border:1px solid var(--stroke);padding:7px 9px;border-radius:7px;background:#100d17}
+.ref-values dt{font-size:.81rem;color:var(--muted)}.ref-values dd{margin:1px 0 0;color:var(--accent);font-weight:750}
+@media(max-width:390px){.ref-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -79,6 +301,7 @@
  <div class="dial-row">
   <label class="dial" for="glue"><span class="dial-art" aria-hidden="true"><i id="glue-dial"></i></span><b>Glue</b><output id="glue-value" for="glue">35%</output><input id="glue" type="range" min="0" max="100" value="35"><small>Compression</small></label>
   <label class="dial" for="width"><span class="dial-art" aria-hidden="true"><i id="width-dial"></i></span><b>Stereo</b><output id="width-value" for="width">100%</output><input id="width" type="range" min="0" max="160" value="100" step="5"><small>100% = original width</small></label>
+  <label class="dial punch-dial" for="punch"><span class="dial-art" aria-hidden="true"><i id="punch-dial"></i></span><b>Drum Punch</b><output id="punch-value" for="punch">0%</output><input id="punch" type="range" min="0" max="100" value="0" step="5" aria-describedby="punch-help"><small id="punch-help">Bring out kick and snare attacks</small></label>
  </div>
  <div class="target"><label for="target">Loudness target</label><select id="target">
   <option value="-14" selected>−14 LUFS · Balanced</option><option value="-12">−12 LUFS · Forward</option><option value="-10">−10 LUFS · Loud</option><option value="match">Keep source loudness</option>
@@ -123,6 +346,16 @@
    <div><small>Stereo width · side energy</small><strong id="ref-width"></strong></div>
   </div>
   <p class="muted detail ref-caption">Whole-track averages compared with the reference. Use them as a guide, not as EQ targets.</p>
+  <section class="ref-recommend" aria-labelledby="ref-recommend-title">
+   <h3 id="ref-recommend-title">Recommended Settings</h3>
+   <p class="muted detail">Suggested values for the Mastering Desk based on your current master and this reference. Nothing is applied automatically.</p>
+   <dl class="ref-values">
+    <div><dt>Low EQ</dt><dd id="ref-rec-low"></dd></div><div><dt>Mid EQ</dt><dd id="ref-rec-mid"></dd></div><div><dt>High EQ</dt><dd id="ref-rec-high"></dd></div>
+    <div><dt>Glue</dt><dd id="ref-rec-glue"></dd></div><div><dt>Stereo</dt><dd id="ref-rec-width"></dd></div><div><dt>Loudness target</dt><dd id="ref-rec-loud"></dd></div>
+   </dl>
+   <p id="ref-rec-limit" class="muted detail"></p>
+   <a href="#settings-title">Back to mastering controls</a>
+  </section>
  </div>
 </section>
 <noscript><p>Enable JavaScript to use the mastering desk. Audio is processed locally in your browser.</p></noscript>
@@ -821,27 +1054,47 @@ function referenceMath(){
    const b=(1+(high?c:-c))*.5*k;
    return [b,(high?-2:2)*b,b,-2*c*k,(1-a)*k];
   };
-  const lo=coeff(120,false),hi=coeff(5000,true);
+  const lo=coeff(120,false),hi=coeff(5000,true),mid1=coeff(520,true),mid2=coeff(2400,false);
   const filter=c=>{
    let s1=0,s2=0;return v=>{const y=c[0]*v+s1;s1=c[1]*v-c[3]*y+s2;s2=c[2]*v-c[4]*y;return y;};
   };
   const llo=filter(lo),rlo=filter(lo),lhi=filter(hi),rhi=filter(hi);
-  let total=0,bass=0,top=0,side=0;
+  const lm1=filter(mid1),rm1=filter(mid1),lm2=filter(mid2),rm2=filter(mid2);
+  const hop=Math.max(1,Math.round(buffer.sampleRate*.1)),blocks=[];
+  let total=0,bass=0,mid=0,top=0,side=0,block=0,peak=0;
   for(let i=0;i<l.length;i++){
-   const a=l[i],b=r[i];
-   total+=a*a+b*b;side+=(a-b)*(a-b)*.5;
-   const x=llo(a),y=rlo(b),z=lhi(a),w=rhi(b);
-   bass+=x*x+y*y;top+=z*z+w*w;
+   const a=l[i],b=r[i],energy=a*a+b*b;
+   total+=energy;side+=(a-b)*(a-b)*.5;block+=energy;peak=Math.max(peak,a*a,b*b);
+   const x=llo(a),y=rlo(b),z=lhi(a),w=rhi(b),u=lm2(lm1(a)),v=rm2(rm1(b));
+   bass+=x*x+y*y;top+=z*z+w*w;mid+=u*u+v*v;
+   if((i+1)%hop===0){blocks.push([block/(hop*2),peak]);block=0;peak=0;}
   }
+  const gate=Math.max(1e-10,total/(2*l.length)*.12);
+  const crests=blocks.filter(a=>a[0]>=gate).map(a=>db(a[1]/a[0])).sort((a,b)=>a-b);
   total=Math.max(total,1e-20);
-  return {bass:db(bass/total),top:db(top/total),width:Math.min(100,100*side/total)};
+  return {bass:db(bass/total),mid:db(mid/total),top:db(top/total),width:Math.min(100,100*side/total),crest:crests.length>=4?crests[Math.floor(crests.length/2)]:null};
  }
  function match(m,r){
   if(!Number.isFinite(m)||!Number.isFinite(r))throw Error('Choose music with enough audible signal to measure.');
   const target=Math.min(m,r);
   return {target,master:target-m,reference:target-r};
  }
- return {profile,match};
+ function suggest(m,r,settings,referenceLevel,masterLevel,reduction){
+  const cap=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const eq=(key,band)=>cap(settings[key]+(Math.abs(r[band]-m[band])<.65?0:Math.round(cap((r[band]-m[band])*.38,-2,2)*2)/2),-6,6);
+  const crestDelta=m.crest===null||r.crest===null?0:m.crest-r.crest;
+  const glue=cap(settings.glue+(Math.abs(crestDelta)<1.25?0:Math.round(cap(crestDelta*3,-15,15))),0,100);
+  const widthDelta=r.width-m.width;
+  const canWiden=m.width>1.5||widthDelta<=0;
+  const width=cap(settings.width+(!canWiden||Math.abs(widthDelta)<3?0:5*Math.round(cap(widthDelta*.8,-15,15)/5)),0,160);
+  const wanted=[-14,-12,-10].reduce((a,b)=>Math.abs(a-referenceLevel)<=Math.abs(b-referenceLevel)?a:b);
+  const current=settings.target;
+  const targetNear=Math.abs(masterLevel-referenceLevel)<1;
+  const caution=wanted>masterLevel+1.4&&(reduction<-2.5||wanted-masterLevel>3.5);
+  const target=targetNear||caution?current:String(wanted);
+  return {low:eq('low','bass'),mid:eq('mid','mid'),high:eq('high','top'),glue,width,target,caution};
+ }
+ return {profile,match,suggest};
 }
 function initReferenceCompare(){
  const d=window.MasteringDSP,Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext,q=id=>document.getElementById(id);
@@ -885,6 +1138,14 @@ function initReferenceCompare(){
    q('ref-top').textContent=describe(mp.top-rpMetrics.top,'dB','more top','less top',.5);
    q('ref-width').textContent=describe(mp.width-rpMetrics.width,'pts','wider','narrower',2);
    q('ref-level').textContent='Matched to '+gains.target.toFixed(1)+' LUFS for listening only.';
+   const advice=math.suggest(mp,rpMetrics,m.settings,r.lufs,m.lufs,m.reduction);
+   const eqLabel=v=>(v>0?'+':v<0?'−':'')+Math.abs(v)+' dB';
+   for(const k of ['low','mid','high'])q('ref-rec-'+k).textContent=eqLabel(advice[k]);
+   q('ref-rec-glue').textContent=advice.glue+'%';
+   q('ref-rec-width').textContent=advice.width+'%';
+   q('ref-rec-loud').textContent=advice.target==='match'?'Keep source loudness':String(advice.target).replace('-','−')+' LUFS';
+   q('ref-rec-limit').textContent=advice.caution?'Keep the current loudness target rather than pushing the limiter to match. The −1 dBFS ceiling stays on.':'The −1 dBFS ceiling stays on. Treat these as starting points, not a copy of the reference.';
+
    mark('master');ready();setStatus('Ready. Press Play, then switch between your master and the reference.');
   }catch(e){if(token===syncToken){clear();setStatus(e.message||'Could not prepare the loudness-matched preview.',true);}}
  }
@@ -1081,12 +1342,13 @@ initReferenceCompare();
    await waitPaint();
    const tone=document.querySelector('input[name=tone]:checked').value;
    const goal=els.target.value==='match'?state.original.lufs:Number(els.target.value);
-   const opts=Object.fromEntries(['low','mid','high','glue','width'].map(key=>[key,Number(q(key).value)]));
+   const opts=Object.fromEntries(['low','mid','high','glue','width','punch'].map(key=>[key,Number(q(key).value)]));
+   opts.sourcePeak=d.fromDb(state.original.peak);
    const out=await d.master(state.raw,tone,goal,opts);
    clearMasterURLs();
    state.wet=out.buffer;state.master=out.metrics;state.shaped=d.wavePeaks(out.buffer,410);
    state.masterURL=URL.createObjectURL(d.pcmWave(out.buffer,16));
-   announceMaster({buffer:out.buffer,lufs:out.metrics.lufs,url:state.masterURL});
+   announceMaster({buffer:out.buffer,lufs:out.metrics.lufs,url:state.masterURL,reduction:out.reduction,settings:{...opts,target:els.target.value}});
    const delta=out.metrics.lufs-state.original.lufs;
    if(Number.isFinite(delta)&&Math.abs(delta)>.1){
     state.matchMode=delta>0?'master':'original';
@@ -1136,7 +1398,7 @@ initReferenceCompare();
  });
  els.matched.addEventListener('change',()=>setPlayer(!els.player.paused,at()));
  document.querySelectorAll('input[name=tone],#target').forEach(el=>el.addEventListener('change',invalidate));
- for(const key of ['low','mid','high','glue','width']){
+ for(const key of ['low','mid','high','glue','width','punch']){
   const control=q(key),display=q(key+'-value'), face=q(key+'-dial');
   const update=()=>{
    const val=Number(control.value);
