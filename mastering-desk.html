@@ -24,7 +24,9 @@
 
 .v-layer-controls{border-top:1px solid var(--stroke);margin:0 0 13px;padding-top:1px}.v-layer-controls .level-check{margin:8px 0 2px}
 
-.v-choir-controls{margin-top:12px}.v-choir-controls>label:first-child{font-size:.91rem;font-weight:750}.v-choir-controls select{display:block;width:100%;min-height:44px;padding:8px 10px;margin-top:4px;border:1px solid #655174;border-radius:8px;background:#15101c;color:#fff}
+.v-harmony-panel{border-top:1px solid var(--stroke);margin:16px 0 14px;padding-top:14px}.v-harmony-panel .panel-title h3{margin:4px 0 0}.v-harmony-panel p{margin:5px 0 12px}.v-harmony-panel>label[for="v-harmony-mode"]{font-size:.91rem;font-weight:750}.v-harmony-panel .level-check{margin:10px 0 0}.v-effects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.v-harmony-panel select{display:block;width:100%;min-height:44px;padding:8px 10px;margin-top:4px;border:1px solid #655174;border-radius:8px;background:#15101c;color:#fff}
+
+@media(max-width:460px){.v-effects{grid-template-columns:1fr;gap:0}}
 </style>
 </head>
 <body>
@@ -113,24 +115,32 @@
     <label><input type="radio" name="v-preset" value="clean" checked><span><b>Clean</b><small>Shine and light glue</small></span></label>
     <label><input type="radio" name="v-preset" value="distorted"><span><b>Distorted</b><small>Grit for harsh vocals</small></span></label>
     <label><input type="radio" name="v-preset" value="compressed"><span><b>Compressed</b><small>Tight, in-your-face level</small></span></label>
-    <label><input type="radio" name="v-preset" value="choir"><span><b>Choir</b><small>Stacked harmonies</small></span></label>
     <label><input type="radio" name="v-preset" value="gang"><span><b>Gang Vocal</b><small>Gritty group-shout texture</small></span></label>
    </fieldset>
    <p id="v-preset-note" class="v-preset-note">A bright top end with light compression to even out the take.</p>
-   <div id="v-layer-controls" class="v-layer-controls" hidden>
-    <label class="v-slider" for="v-layer-level"><span>Layer level <output id="v-layer-value" for="v-layer-level">80%</output></span><input id="v-layer-level" type="range" min="0" max="100" value="80"><small>Adjust the added voices independently of the lead.</small></label>
-    <div id="v-choir-controls" class="v-choir-controls" hidden>
-     <label for="v-harmony-mode">Choir harmony<select id="v-harmony-mode">
-      <option value="thirds">3rds · one upper third</option>
-      <option value="fifths">5ths · one upper fifth</option>
-      <option value="both" selected>3rds + 5ths · two voices</option>
-      <option value="off">Off · use octaves only</option>
-     </select></label>
-     <label class="v-slider" for="v-lower"><span>Lower octave <output id="v-lower-value" for="v-lower">0%</output></span><input id="v-lower" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Off at 0% · near lead level at 100% · louder above 100%</small></label>
-     <label class="v-slider" for="v-octave"><span>Upper octave <output id="v-octave-value" for="v-octave">0%</output></span><input id="v-octave" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Off at 0% · near lead level at 100% · louder above 100%</small></label>
-    </div>
-    <label id="v-harmony-label" class="level-check"><input id="v-harmony-only" type="checkbox"> Harmonies only <small>Mute the lead</small></label>
+   <div class="v-effects" aria-label="Vocal effects">
+    <label class="v-slider" for="v-reverb"><span>Reverb <output id="v-reverb-value" for="v-reverb">14%</output></span><input id="v-reverb" type="range" min="0" max="100" value="14"><small>Room and space. Set to 0% for no reverb.</small></label>
+    <label class="v-slider" for="v-grit"><span>Grit <output id="v-grit-value" for="v-grit">0%</output></span><input id="v-grit" type="range" min="0" max="100" value="0"><small>From clean to saturated and rough.</small></label>
    </div>
+   <div id="v-layer-controls" class="v-layer-controls" hidden>
+    <label class="v-slider" for="v-layer-level"><span>Crowd level <output id="v-layer-value" for="v-layer-level">80%</output></span><input id="v-layer-level" type="range" min="0" max="100" value="80"><small>Adjust the Gang Vocal doubles independently of Harmonies.</small></label>
+   </div>
+   <section class="v-harmony-panel" aria-labelledby="v-harmonies-title">
+    <div class="panel-title"><span class="small-tag">ADDED VOICES</span><h3 id="v-harmonies-title">Harmonies</h3></div>
+    <p class="muted">Layer voices onto any preset. Choose a song key for in-key thirds or fifths.</p>
+    <label for="v-harmony-mode">Interval<select id="v-harmony-mode">
+     <option value="off" selected>Off · octaves stay independent</option>
+     <option value="thirds">3rds · one upper third</option>
+     <option value="fifths">5ths · one upper fifth</option>
+     <option value="both">3rds + 5ths · two voices</option>
+    </select></label>
+    <label class="v-slider" for="v-harmony-level"><span>Harmony level <output id="v-harmony-value" for="v-harmony-level">80%</output></span><input id="v-harmony-level" type="range" min="0" max="100" value="80" disabled><small>Level of the selected thirds and fifths.</small></label>
+    <div class="v-effects">
+     <label class="v-slider" for="v-lower"><span>Lower octave <output id="v-lower-value" for="v-lower">0%</output></span><input id="v-lower" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Above 100% is louder than the lead.</small></label>
+     <label class="v-slider" for="v-octave"><span>Upper octave <output id="v-octave-value" for="v-octave">0%</output></span><input id="v-octave" type="range" min="0" max="200" step="1" value="0" aria-valuetext="Off"><small>Above 100% is louder than the lead.</small></label>
+    </div>
+    <label class="level-check"><input id="v-harmony-only" type="checkbox" disabled> Harmonies only <small>Mute the lead and preset doubles</small></label>
+   </section>
    <button id="v-render" class="button primary v-render" type="button" disabled>Process vocal</button>
    <p id="v-status" class="v-status" role="status" aria-live="polite">Choose a dry, isolated vocal to begin.</p>
    <progress id="v-progress" aria-label="Vocal processing progress" max="100" value="0" hidden></progress>
@@ -429,42 +439,48 @@ function vocalEngine(){
  }
  function render(x,sr,options,progress=()=>{}){
   const {key,scale,amount,preset}=options;
-  const needsPitch=amount>0||preset==='choir'||preset==='gaze'||preset==='gang';
+  const harmonyMode=options.harmony||'off';
+  const blend=clamp((options.harmonyLevel??80)/80,0,1.25);
+  const crowdBlend=clamp((options.layerLevel??80)/80,0,1.25);
+  const octave=clamp(Number(options.octaveLevel)||0,0,200)/100;
+  const lower=clamp(Number(options.lowerOctave)||0,0,200)/100;
+  const activeHarmony=typeof sc[scale]!=='undefined'&&key!=='chromatic'&&blend>0&&harmonyMode!=='off';
+  const hasAdded=activeHarmony||octave>0||lower>0;
+  const layersOnly=!!options.layersOnly;
+  const needsPitch=amount>0||hasAdded||(!layersOnly&&(preset==='gaze'||preset==='gang'));
   progress(7);
   const pitch=needsPitch?detect(x,sr):{frames:new Float32Array(0),hop:1};
   const ranges=needsPitch?prepare(x,sr,pitch):[];
   const coverage=pitch.frames.length?pitch.frames.reduce((n,v)=>n+(v?1:0),0)/pitch.frames.length:0;
   progress(37);
-  const lead=amount>0&&ranges.length?shift(x,sr,pitch,ranges,leadRatios(pitch,sr,key,scale,amount),false,true):x;
-  const choirLead=.64;
-  const leadGain=options.layersOnly&&preset==='choir'?0:preset==='choir'?choirLead:preset==='gang'?.49:.83;
-  const l=Float32Array.from(lead,v=>v*leadGain),r=l.slice();
-  // steps, cents, delay, pan, level, colour. Choir shifts diatonic degrees,
-  // independently of the lead correction amount. Unvoiced noise is kept on the lead.
-  const thirds=[[2,0,.008,-.09,.81,.58,undefined,.09]];
-  const fifths=[[4,0,.008,.12,.64,.49,undefined,.11]];
-  const harmony=options.harmony==='thirds'?thirds:options.harmony==='fifths'?fifths:options.harmony==='off'?[]:[...thirds,...fifths];
-  const octave=clamp(Number(options.octaveLevel)||0,0,200)/100;
-  const lower=clamp(Number(options.lowerOctave)||0,0,200)/100;
-  const choirLayers=[...harmony];
-  if(lower>0)choirLayers.push([-7,0,.023,.28,1,.23,lower,.15]);
-  if(octave>0)choirLayers.push([7,0,.040,-.28,1,.76,octave,.18]);
-  const layers={
+  const tuning=amount>0&&ranges.length?leadRatios(pitch,sr,key,scale,amount):null;
+  const lead=tuning?shift(x,sr,pitch,ranges,tuning,false,true):x;
+  const normalLead=preset==='gang'?.49:.83;
+  const l=layersOnly?new Float32Array(x.length):Float32Array.from(lead,v=>v*normalLead),r=l.slice();
+  // steps, cents, delay, pan, level, colour, octave gain, width, voiced-only.
+  const third=[2,0,.008,-.09,.81,.58,undefined,.09,true];
+  const fifth=[4,0,.008,.12,.64,.49,undefined,.11,true];
+  const presetLayers={
    gaze:[[0,-11,.023,-.76,.31,.5],[0,13,.041,.76,.27,.62]],
-   choir:choirLayers,
    gang:[[0,-184,.012,-.82,.51,.27],[0,137,.024,.81,.50,.73],[0,-92,.038,-.42,.43,.43],[0,224,.047,.51,.38,.84],[0,38,.062,-.21,.36,.65],[0,-42,.074,.19,.32,.28]]
-  }[preset]||[];
-  const blend=options.layerLevel===undefined?1:clamp(Number(options.layerLevel)/80,0,1.25);
-  let audible=0;
-  layers.forEach(([steps,cents,delay,pan,vol,colour,octaveAmount,width=0],i)=>{
-   const voiced=preset==='choir';
-   const level=octaveAmount===undefined?blend:octaveAmount;
-   if(voiced&&(!ranges.length||level===0))return;
-   const v=ranges.length?shift(x,sr,pitch,ranges,buildRatios(pitch,key,scale,amount,steps,cents,voiced),voiced,false,octaveAmount===undefined?1:steps>0?2:.5):x;
+  };
+  const layers=layersOnly?[]:[...(presetLayers[preset]||[])];
+  if(activeHarmony&&(harmonyMode==='thirds'||harmonyMode==='both'))layers.push(third);
+  if(activeHarmony&&(harmonyMode==='fifths'||harmonyMode==='both'))layers.push(fifth);
+  if(lower>0)layers.push([-7,0,.023,.28,1,.23,lower,.15,true]);
+  if(octave>0)layers.push([7,0,.040,-.28,1,.76,octave,.18,true]);
+  const grit=clamp(options.grit??(preset==='gang'?.46:0),0,1);
+  let audible=0,harmonyCount=0;
+  layers.forEach(([steps,cents,delay,pan,vol,colour,octaveAmount,width=0,voiced=false],i)=>{
+   const independent=octaveAmount!==undefined;
+   const level=independent?octaveAmount:voiced?blend:preset==='gang'?crowdBlend:1;
+   if(!level||(voiced&&!ranges.length))return;
+   const grain=independent?(steps>0?2:.5):1;
+   const ratios=ranges.length?(independent?Float32Array.from(pitch.frames,(_,k)=>grain*(tuning?.[k]||1)):buildRatios(pitch,key,scale,amount,steps,cents,voiced)):null;
+   const v=ratios?shift(x,sr,pitch,ranges,ratios,voiced,false,grain):x;
    if(v&&level>0){
     const offset=Math.round(delay*sr), ang=(pan+1)*Math.PI/4;
     const lp=Math.cos(ang),rp=Math.sin(ang);
-    const independent=octaveAmount!==undefined;
     const lv=vol*level*lp,rv=vol*level*rp;
     const bassK=1-Math.exp(-2*Math.PI*(110+55*colour)/sr);
     const topK=1-Math.exp(-2*Math.PI*(1700+3700*colour)/sr);
@@ -473,15 +489,15 @@ function vocalEngine(){
     for(let j=offset;j<l.length;j++){
      const t=j-offset;
      // Crowd timing varies slightly per voice rather than repeating a single clone.
-     const wobble=preset==='gang'?sr*(.0016+.0002*i)*Math.sin(t*(.000038+i*.000004)+1.48*i):0;
+     const wobble=preset==='gang'&&!voiced?sr*(.0016+.0002*i)*Math.sin(t*(.000038+i*.000004)+1.48*i):0;
      const pos=clamp(t+wobble,0,v.length-2), idx=Math.floor(pos);
      const raw=independent?v[t]:v[idx]+(v[idx+1]-v[idx])*(pos-idx);
      low+=(raw-low)*bassK;
      const hp=raw-low;body+=(hp-body)*topK;
      const tone=body*(.71+.29*colour)+(hp-body)*(.32+.55*colour);
      let y;
-     if(preset==='gang')y=Math.tanh(tone*(3.4+i*.32))*.58;
-     else if(preset==='choir')y=tone*.96+low*.11;
+     if(preset==='gang'&&!voiced)y=tone*(1-grit)+Math.tanh(tone*(3.4+i*.32))*.58*grit;
+     else if(voiced)y=tone*.96+low*.11;
      else y=raw;
      // A single shifted voice: opposite broad stereo tone, no delayed double.
      sideState+=(y-sideState)*widthK;
@@ -497,7 +513,7 @@ function vocalEngine(){
      }
     }
     if(independent&&energy>1e-7){
-     const gain=clamp(Math.sqrt(leadEnergy/energy)*choirLead*Math.SQRT2,.18,8)*level;
+     const gain=clamp(Math.sqrt(leadEnergy/energy)*normalLead*Math.SQRT2,.18,8)*level;
      sideState=0;
      for(let j=offset;j<l.length;j++){
       const y=v[j-offset];sideState+=(y-sideState)*widthK;
@@ -505,11 +521,11 @@ function vocalEngine(){
       l[j]+=(y+side)*lp*gain;r[j]+=(y-side)*rp*gain;
      }
     }
-    if(energy>1e-7)audible++;
+    if(energy>1e-7){audible++;if(voiced)harmonyCount++;}
    }
    progress(43+Math.round(38*(i+1)/layers.length));
   });
-  return {left:l,right:r,coverage,layerCount:audible};
+  return {left:l,right:r,coverage,layerCount:audible,harmonyCount};
  }
  return {detect,note,harmonize,hz,render,prepare,shift,buildRatios,leadRatios};
 }
@@ -539,24 +555,40 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
   clean:{note:'A shiny top and light compression keep the vocal up front without flattening the performance.',hp:82,low:-.6,mid:1.5,high:2.6,band:2900,q:.7,comp:-17,ratio:2.2,attack:.014,drive:0,wet:.13,reverb:.42,tail:.42,out:.99},
   distorted:{note:'A tighter low end and driven saturation for grit and definition on harsh vocals.',hp:111,low:-2,mid:2.4,high:-1.6,band:1800,q:.85,comp:-20,ratio:4.1,attack:.006,drive:6.5,wet:.085,reverb:.32,tail:.35,out:.93},
   compressed:{note:'Fast, strong compression pulls the quiet syllables forward and holds peaks in place.',hp:78,low:-.2,mid:1.1,high:1.1,band:2300,q:.8,comp:-27,ratio:9,attack:.003,drive:0,wet:.09,reverb:.36,tail:.36,out:.98},
-  choir:{note:'Choose your key and scale. 3rds and 5ths each add one voice. Raise either octave to build a stack.',hp:48,low:-.7,mid:-.4,high:1.8,band:630,q:.72,comp:-18,ratio:2.7,attack:.017,drive:0,wet:.27,reverb:1.73,tail:1.5,out:.95},
   gang:{note:'Six staggered voices differ in pitch, placement and tone for a rough group shout. Works best on a loud, shouted take.',hp:124,low:-.9,mid:3.25,high:-1.25,band:1600,q:.76,comp:-23,ratio:6.5,attack:.006,drive:3.7,wet:.16,reverb:.39,tail:.42,out:.94}
  };
  const state={raw:null,sr:48000,busy:false,wetURL:null,playURL:null,dryURL:null,name:'vocal'};
- const fields=[q('v-file'),q('v-key'),q('v-scale'),q('v-strength'),q('v-layer-level'),q('v-harmony-mode'),q('v-octave'),q('v-lower'),q('v-harmony-only'),...panel.querySelectorAll('input[name=v-preset]')];
+ const fields=[q('v-file'),q('v-key'),q('v-scale'),q('v-strength'),q('v-layer-level'),q('v-reverb'),q('v-grit'),q('v-harmony-mode'),q('v-harmony-level'),q('v-octave'),q('v-lower'),q('v-harmony-only'),...panel.querySelectorAll('input[name=v-preset]')];
  const say=(s,bad=false)=>{q('v-status').textContent=s;q('v-status').classList.toggle('bad',bad);};
  const progress=n=>{q('v-progress').value=n;};
  const afterPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
  const selected=()=>panel.querySelector('input[name=v-preset]:checked').value;
+ const value=id=>Number(q(id).value);
+ const intervals=()=>q('v-harmony-mode').value!=='off'&&value('v-harmony-level')>0;
+ const octaves=()=>value('v-octave')>0||value('v-lower')>0;
+ const updatePercent=(id,out)=>{
+  const input=q(id),p=input.value;
+  q(out).textContent=p+'%';
+  const octave=id==='v-octave'||id==='v-lower';
+  input.setAttribute('aria-valuetext',Number(p)?p+' percent'+(octave?' of lead':''):'Off');
+ };
+ function presetDefaults(){
+  const profile=presets[selected()];
+  q('v-reverb').value=Math.round(profile.wet/.0095);
+  q('v-grit').value=Math.round(profile.drive/.08);
+  updatePercent('v-reverb','v-reverb-value');
+  updatePercent('v-grit','v-grit-value');
+ }
  function enable(){
   for(const x of fields)x.disabled=state.busy;
-  const preset=selected(),needsKey=preset==='choir'&&q('v-key').value==='chromatic';
+  const needsKey=intervals()&&q('v-key').value==='chromatic';
   q('v-scale').disabled=state.busy||q('v-key').value==='chromatic';
-  q('v-layer-controls').hidden=!(preset==='choir'||preset==='gang');
-  q('v-harmony-label').hidden=preset!=='choir';
-  q('v-choir-controls').hidden=preset!=='choir';
+  q('v-layer-controls').hidden=selected()!=='gang';
+  q('v-harmony-level').disabled=state.busy||q('v-harmony-mode').value==='off';
+  if(!intervals()&&!octaves())q('v-harmony-only').checked=false;
+  q('v-harmony-only').disabled=state.busy||(!intervals()&&!octaves());
   q('v-render').disabled=state.busy||!state.raw;
-  q('v-render').textContent=needsKey?'Choose a key for Choir':'Process vocal';
+  q('v-render').textContent=needsKey?'Choose a key for harmonies':'Process vocal';
   q('v-progress').hidden=!state.busy;
  }
  function cleanup(key){
@@ -642,20 +674,22 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
   }
   nodes.slice(0,-1).forEach((v,i)=>v.connect(nodes[i+1]));
   const end=nodes[nodes.length-1],dry=ctx.createGain();dry.gain.value=p.out;end.connect(dry);dry.connect(ctx.destination);
-  const impulse=ctx.createBuffer(2,Math.max(1,Math.round(p.reverb*sr)),sr),rev=ctx.createConvolver();
-  let seed=749;
-  for(let c=0;c<2;c++){
-   const y=impulse.getChannelData(c);let low=0;
-   for(let i=0;i<y.length;i++){
-    if(i<sr*.017)continue;
-    seed=(Math.imul(seed,1664525)+1013904223)|0;
-    const white=(seed>>>0)/2147483648-1;low+=.45*(white-low);
-    y[i]=low*Math.pow(1-i/y.length,3.1);
+  if(p.wet>0){
+   const impulse=ctx.createBuffer(2,Math.max(1,Math.round(p.reverb*sr)),sr),rev=ctx.createConvolver();
+   let seed=749;
+   for(let c=0;c<2;c++){
+    const y=impulse.getChannelData(c);let low=0;
+    for(let i=0;i<y.length;i++){
+     if(i<sr*.017)continue;
+     seed=(Math.imul(seed,1664525)+1013904223)|0;
+     const white=(seed>>>0)/2147483648-1;low+=.45*(white-low);
+     y[i]=low*Math.pow(1-i/y.length,3.1);
+    }
    }
+   rev.buffer=impulse;
+   const wet=ctx.createGain();wet.gain.value=p.wet;
+   end.connect(rev);rev.connect(wet);wet.connect(ctx.destination);
   }
-  rev.buffer=impulse;
-  const wet=ctx.createGain();wet.gain.value=p.wet;
-  end.connect(rev);rev.connect(wet);wet.connect(ctx.destination);
   if(p.echo){
    const delay=ctx.createDelay(.35);delay.delayTime.value=.118;
    const ech=ctx.createGain();ech.gain.value=p.echo;
@@ -673,33 +707,32 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
  }
  async function render(){
   if(!state.raw||state.busy)return;
-  const p=selected();
-  if(p==='choir'&&q('v-key').value==='chromatic'){say('Choose the song key and scale for in-key harmonies. The lead can stay untuned.',true);q('v-key').focus();return;}
-  if(p==='choir'&&q('v-harmony-only').checked&&(q('v-harmony-mode').value==='off'||!Number(q('v-layer-level').value))&&!Number(q('v-octave').value)&&!Number(q('v-lower').value)){say('Raise the harmony level or either octave to hear the added voices.',true);return;}
+  if(intervals()&&q('v-key').value==='chromatic'){say('Choose a song key and scale for thirds or fifths. Octaves don’t need a key.',true);q('v-key').focus();return;}
   state.busy=true;clearWet();enable();progress(2);
   q('v-dry').pause();say('Processing locally. Longer vocals take a little more time.');
   try{
    await afterPaint();
    const preset=selected(),key=q('v-key').value,scale=q('v-scale').value,amount=+q('v-strength').value/100;
-   const layersOnly=preset==='choir'&&q('v-harmony-only').checked;
-   const layer=await layerRender({preset,key,scale,amount,layerLevel:Number(q('v-layer-level').value),harmony:q('v-harmony-mode').value,octaveLevel:Number(q('v-octave').value),lowerOctave:Number(q('v-lower').value),layersOnly});
-   if(layersOnly&&!layer.layerCount)throw Error('No stable sung notes were found. Try an isolated, clearly pitched vocal for Choir.');
+   const layersOnly=q('v-harmony-only').checked;
+   const grit=value('v-grit')/100, wet=value('v-reverb')*.0095;
+   const layer=await layerRender({preset,key,scale,amount,grit,layerLevel:value('v-layer-level'),harmony:q('v-harmony-mode').value,harmonyLevel:value('v-harmony-level'),octaveLevel:value('v-octave'),lowerOctave:value('v-lower'),layersOnly});
+   if(layersOnly&&!layer.harmonyCount)throw Error('No stable sung notes were found for the harmonies. Try a clearly pitched solo vocal.');
    progress(85);
    const profile=presets[preset];
-   const out=await color(layer,preset==='choir'&&layer.layerCount===1?{...profile,wet:.13}:profile);
+   const decay=profile.reverb+Math.max(0,wet-profile.wet)*1.65;
+   const out=await color(layer,{...profile,hp:octaves()?Math.min(profile.hp,48):profile.hp,drive:8*grit,wet,reverb:decay,tail:Math.max(profile.echo ? .45 : .018,wet?decay:.018)});
    progress(96);
    state.playURL=URL.createObjectURL(m.pcmWave(out,16));
    state.wetURL=URL.createObjectURL(m.wav24(out));
    const a=q('v-wet');a.src=state.playURL;a.hidden=false;q('v-wet-empty').hidden=true;
-   const button=q('v-export');button.href=state.wetURL;button.download=(state.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(0,90)||'Vocal')+' - '+({gang:'Gang Vocal',gaze:'Gaze',clean:'Clean',distorted:'Distorted',compressed:'Compressed',choir:'Choir'}[preset])+'.wav';
+   const button=q('v-export');button.href=state.wetURL;button.download=(state.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(0,90)||'Vocal')+' - '+({gang:'Gang Vocal',gaze:'Gaze',clean:'Clean',distorted:'Distorted',compressed:'Compressed'}[preset])+'.wav';
    button.removeAttribute('aria-disabled');button.tabIndex=0;
    q('v-format').textContent='24-bit stereo WAV · '+(out.sampleRate/1000)+' kHz';
    progress(100);
-   if((preset==='choir'||amount>0)&&layer.coverage<.08)say('Processed. Very little stable pitch was detected. Tuning and harmonies need a clear, pitched solo take.');
-   else if(preset==='choir'&&layer.layerCount>0){
-    const keyName=q('v-key').selectedOptions[0].textContent;
-    say('Choir ready in '+keyName+' '+(scale==='minor'?'minor':'major')+'. '+layer.layerCount+(layer.layerCount===1?' added voice':' added voices')+(layersOnly?' · lead muted.':' · lead included.'));
-   }else say('Vocal ready. Play the processed take or download your WAV.');
+   if((intervals()||octaves())&&!layer.harmonyCount)say('Processed the lead, but no clear sung notes were found for added voices.');
+   else if(amount>0&&layer.coverage<.08)say('Processed. Very little stable pitch was detected for tuning.');
+   else if(layer.harmonyCount>0)say('Vocal ready · '+layer.harmonyCount+(layer.harmonyCount===1?' added voice':' added voices')+(layersOnly?' · lead muted.':' · lead included.'));
+   else say('Vocal ready. Play the processed take or download your WAV.');
   }catch(e){say(e.message||'Could not process the vocal on this device.',true);}
   finally{state.busy=false;enable();}
  }
@@ -707,11 +740,11 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
  const drop=q('v-drop');
  for(const type of ['dragenter','dragover'])drop.addEventListener(type,e=>{e.preventDefault();if(!state.busy)drop.classList.add('drag');});
  for(const type of ['dragleave','drop'])drop.addEventListener(type,e=>{e.preventDefault();drop.classList.remove('drag');if(type==='drop')loadFile(e.dataTransfer.files[0]);});
- q('v-lower').addEventListener('input',()=>{const value=q('v-lower').value;q('v-lower-value').textContent=value+'%';q('v-lower').setAttribute('aria-valuetext',(Number(value)?value+' percent of lead':'Off'));});
- q('v-octave').addEventListener('input',()=>{const value=q('v-octave').value;q('v-octave-value').textContent=value+'%';q('v-octave').setAttribute('aria-valuetext',(Number(value)?value+' percent of lead':'Off'));});
- q('v-layer-level').addEventListener('input',()=>{q('v-layer-value').textContent=q('v-layer-level').value+'%';});
- q('v-strength').addEventListener('input',()=>{q('v-strength-value').textContent=q('v-strength').value+'%';q('v-strength').setAttribute('aria-valuetext',q('v-strength').value+' percent');});
+ for(const [id,out] of [['v-lower','v-lower-value'],['v-octave','v-octave-value'],['v-layer-level','v-layer-value'],['v-harmony-level','v-harmony-value'],['v-strength','v-strength-value'],['v-reverb','v-reverb-value'],['v-grit','v-grit-value']]){
+  q(id).addEventListener('input',()=>updatePercent(id,out));
+ }
  for(const x of fields.slice(1))x.addEventListener('change',()=>{
+  if(x.name==='v-preset')presetDefaults();
   q('v-preset-note').textContent=presets[selected()].note;
   if(state.wetURL){clearWet();say('Settings changed. Tap Process vocal to apply them.');}
   enable();
@@ -724,7 +757,8 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
   a.addEventListener('error',()=>{if(a.getAttribute('src'))say('Playback failed in this browser. Try an isolated PCM WAV in Safari or Chrome.',true);});
  }
  if(!Offline||!m){q('v-file').disabled=true;say('This browser doesn’t support the audio tools needed here.',true);}
- else enable();
+ else presetDefaults();
+ enable();
 })();
 
 });</script>
