@@ -6,7 +6,7 @@
 <meta name="description" content="A private, browser-based mastering desk with loudness control, A/B comparison and 24-bit WAV export.">
 <title>Mastering Desk · Mproductions</title>
 <link rel="stylesheet" href="/assets/mastering/style.css">
-<script src="/assets/mastering/dsp.js" defer></script><script src="/assets/mastering/app.js" defer></script>
+<script src="/assets/mastering/dsp.js" defer></script>
 <script defer src="/assets/studio-menu.js"></script>
 <style>
 [hidden]{display:none!important}
@@ -32,6 +32,16 @@
 .v-harmony-zones small+small{border-color:#dbe9b6;border-left:1px solid #dbe9b6;color:#dbe9b6}
 .v-harmony-volume input:disabled+.v-harmony-zones{opacity:.62}
 #v-harmony-midpoint{display:block;margin-top:6px}
+.ref-panel{margin-top:18px}.ref-intro{margin:6px 0 14px}.ref-picker{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ref-picker #ref-name{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:.9rem}
+.ref-clear{min-height:44px;background:transparent;border:0;color:var(--lav);font:inherit;text-decoration:underline;cursor:pointer}
+.ref-switch{width:max-content;max-width:100%;margin-bottom:10px}.ref-switch button{min-height:44px}
+.ref-panel audio{width:100%;display:block;min-height:44px}.ref-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ref-metrics>div{min-width:0;padding:11px;background:#100d17;border:1px solid var(--stroke);border-radius:8px}
+.ref-metrics small,.ref-metrics strong{display:block}.ref-metrics small{color:var(--muted);font-size:.79rem}
+.ref-metrics strong{margin-top:4px;font-size:.97rem}.ref-caption{margin:9px 0 0}
+@media(max-width:520px){.ref-metrics{grid-template-columns:1fr}.ref-metrics>div{display:flex;gap:7px;justify-content:space-between;align-items:center}.ref-metrics strong{margin:0;text-align:right}}
+.ref-panel .ref-error{color:#ffb2bc}
 </style>
 </head>
 <body>
@@ -89,6 +99,32 @@
 </section>
 </div>
 <p id="status" class="status" role="status" aria-live="polite">Choose your own audio file to get started.</p>
+<section id="reference-compare" class="panel listen ref-panel" aria-labelledby="ref-title">
+ <div class="panel-title"><span class="small-tag">LEVEL-MATCHED A/B</span><h2 id="ref-title">Reference Compare</h2></div>
+ <p class="muted ref-intro">Drop in a track you know well. Compare it with your master at matched loudness, without changing the exported WAV.</p>
+ <div class="ref-picker">
+  <label class="button" for="ref-file">Choose reference track</label>
+  <input id="ref-file" class="sr" type="file" accept="audio/*,.wav,.wave,.mp3,.m4a,.aif,.aiff,.flac,.ogg">
+  <span id="ref-name">No reference selected</span>
+  <button type="button" id="ref-clear" class="ref-clear" hidden>Remove</button>
+ </div>
+ <p id="ref-status" class="player-help" role="status" aria-live="polite">Master your mix and choose a reference. Both files stay on this device.</p>
+ <div id="ref-ready" hidden>
+  <div class="compare ref-switch" aria-label="Reference playback source">
+   <button type="button" id="ref-pick-master" aria-pressed="true">Your master</button>
+   <button type="button" id="ref-pick-reference" aria-pressed="false">Reference</button>
+  </div>
+  <audio id="ref-audio-master" controls playsinline preload="metadata" aria-label="Level-matched master playback"></audio>
+  <audio id="ref-audio-reference" controls playsinline preload="metadata" aria-label="Level-matched reference playback" hidden></audio>
+  <p class="player-help" id="ref-level"></p>
+  <div class="ref-metrics" aria-label="Your master compared with the reference">
+   <div><small>Bass · below 120 Hz</small><strong id="ref-bass"></strong></div>
+   <div><small>Top end · above 5 kHz</small><strong id="ref-top"></strong></div>
+   <div><small>Stereo width · side energy</small><strong id="ref-width"></strong></div>
+  </div>
+  <p class="muted detail ref-caption">Whole-track averages compared with the reference. Use them as a guide, not as EQ targets.</p>
+ </div>
+</section>
 <noscript><p>Enable JavaScript to use the mastering desk. Audio is processed locally in your browser.</p></noscript>
 </div>
 <section id="vocal-mixer" class="vocal-pane" aria-labelledby="vocal-title" hidden>
@@ -774,4 +810,349 @@ if(typeof module!=='undefined')module.exports=vocalEngine;
 })();
 
 });</script>
+<script>
+window.addEventListener('DOMContentLoaded',()=>{
+function referenceMath(){
+ const db=p=>10*Math.log10(Math.max(1e-10,p));
+ function profile(buffer){
+  const l=buffer.getChannelData(0),r=buffer.numberOfChannels>1?buffer.getChannelData(1):l;
+  const coeff=(hz,high)=>{
+   const w=2*Math.PI*hz/buffer.sampleRate,c=Math.cos(w),a=Math.sin(w)*Math.SQRT1_2,k=1/(1+a);
+   const b=(1+(high?c:-c))*.5*k;
+   return [b,(high?-2:2)*b,b,-2*c*k,(1-a)*k];
+  };
+  const lo=coeff(120,false),hi=coeff(5000,true);
+  const filter=c=>{
+   let s1=0,s2=0;return v=>{const y=c[0]*v+s1;s1=c[1]*v-c[3]*y+s2;s2=c[2]*v-c[4]*y;return y;};
+  };
+  const llo=filter(lo),rlo=filter(lo),lhi=filter(hi),rhi=filter(hi);
+  let total=0,bass=0,top=0,side=0;
+  for(let i=0;i<l.length;i++){
+   const a=l[i],b=r[i];
+   total+=a*a+b*b;side+=(a-b)*(a-b)*.5;
+   const x=llo(a),y=rlo(b),z=lhi(a),w=rhi(b);
+   bass+=x*x+y*y;top+=z*z+w*w;
+  }
+  total=Math.max(total,1e-20);
+  return {bass:db(bass/total),top:db(top/total),width:Math.min(100,100*side/total)};
+ }
+ function match(m,r){
+  if(!Number.isFinite(m)||!Number.isFinite(r))throw Error('Choose music with enough audible signal to measure.');
+  const target=Math.min(m,r);
+  return {target,master:target-m,reference:target-r};
+ }
+ return {profile,match};
+}
+function initReferenceCompare(){
+ const d=window.MasteringDSP,Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext,q=id=>document.getElementById(id);
+ const pane=q('reference-compare');if(!pane||!d||!Offline)return;
+ const loudness=(buffer,lufs)=>lufs+(buffer.numberOfChannels===1?10*Math.log10(2):0);
+ const math=referenceMath(), fileInput=q('ref-file'), originalMonitor=q('player');
+ const tracks={master:q('ref-audio-master'),reference:q('ref-audio-reference')};
+ const buttons={master:q('ref-pick-master'),reference:q('ref-pick-reference')};
+ let master=null,reference=null,ownURLs=[],loadToken=0,syncToken=0,active='master',reading=false;
+ const setStatus=(s,error=false)=>{q('ref-status').textContent=s;q('ref-status').classList.toggle('ref-error',error);};
+ const ready=()=>{q('ref-ready').hidden=false;};
+ function clear(){for(const a of Object.values(tracks)){a.pause();a.removeAttribute('src');a.load();}
+  ownURLs.forEach(u=>URL.revokeObjectURL(u));ownURLs=[];q('ref-ready').hidden=true;
+ }
+ function allocate(data){const u=URL.createObjectURL(data);ownURLs.push(u);return u;}
+ const yieldPaint=()=>new Promise(ok=>requestAnimationFrame(()=>setTimeout(ok,0)));
+ function mark(which){active=which;for(const id of Object.keys(tracks)){buttons[id].setAttribute('aria-pressed',String(id===which));tracks[id].hidden=id!==which;}}
+ function describe(delta,unit,positive,negative,epsilon){
+  if(Math.abs(delta)<epsilon)return 'About the same';
+  return (delta>0?'+':'−')+Math.abs(delta).toFixed(unit==='dB'?1:0)+' '+unit+' · '+(delta>0?positive:negative);
+ }
+ function decode(file){return file.arrayBuffer().then(b=>new Offline(1,1,44100).decodeAudioData(b));}
+ async function sync(predecoded){
+  const token=++syncToken;clear();
+  if(reading)return;
+  if(!reference||!master){setStatus(reference?'Reference ready. Select Master track to compare.':master?'Choose a reference track to compare with your master.':'Master your mix and choose a reference. Both files stay on this device.');return;}
+  setStatus('Matching loudness on this device…');
+  const m=master,r=reference;
+  try{
+   await yieldPaint();if(token!==syncToken)return;
+   const gains=math.match(m.lufs,r.lufs);
+   const mp=m.profile||(m.profile=math.profile(m.buffer));
+   let rp=null;
+   if(gains.reference<-.08)rp=predecoded||await decode(r.file);
+   if(token!==syncToken)return;
+   const mURL=gains.master<-.08?allocate(d.pcmWave(m.buffer,16,d.fromDb(gains.master))):m.url;
+   const rURL=rp?allocate(d.pcmWave(rp,16,d.fromDb(gains.reference))):allocate(r.file);
+   tracks.master.src=mURL;tracks.reference.src=rURL;
+   const rpMetrics=r.profile;
+   q('ref-bass').textContent=describe(mp.bass-rpMetrics.bass,'dB','more bass','less bass',.5);
+   q('ref-top').textContent=describe(mp.top-rpMetrics.top,'dB','more top','less top',.5);
+   q('ref-width').textContent=describe(mp.width-rpMetrics.width,'pts','wider','narrower',2);
+   q('ref-level').textContent='Matched to '+gains.target.toFixed(1)+' LUFS for listening only.';
+   mark('master');ready();setStatus('Ready. Press Play, then switch between your master and the reference.');
+  }catch(e){if(token===syncToken){clear();setStatus(e.message||'Could not prepare the loudness-matched preview.',true);}}
+ }
+ async function read(file){
+  if(!file)return;
+  if(file.size>100*1024*1024){setStatus('Choose a reference file under 100 MB.',true);return;}
+  const ticket=++loadToken;++syncToken;reading=true;clear();
+  q('ref-clear').hidden=false;
+  q('ref-name').textContent=file.name;
+  setStatus('Reading the reference on this device…');
+  try{
+   let b;
+   try{b=await decode(file);}catch{throw Error('Could not read that reference. Try a stereo WAV or a supported MP3.');}
+   if(ticket!==loadToken)return;
+   if(b.duration>360.01||b.duration<.08||b.numberOfChannels>2)throw Error('Choose a mono or stereo reference up to 6 minutes long.');
+   const level=loudness(b,d.analyze(b).lufs);
+   if(!Number.isFinite(level))throw Error('The reference is silent or too quiet to compare.');
+   reference={file,lufs:level,profile:math.profile(b)};
+   reading=false;await sync(b);
+  }catch(e){
+   if(ticket===loadToken){reference=null;reading=false;q('ref-name').textContent='No reference selected';q('ref-clear').hidden=true;setStatus(e.message,true);}
+  }
+ }
+ function play(which){
+   if(which===active)return;
+   const old=tracks[active],next=tracks[which],was=!old.paused,at=old.currentTime||0;
+   old.pause();mark(which);
+   const seek=()=>{if(active===which&&Number.isFinite(next.duration))next.currentTime=at<next.duration-.03?at:0;};
+   if(next.readyState)seek();else next.addEventListener('loadedmetadata',seek,{once:true});
+   if(was)next.play().catch(()=>{if(active===which)setStatus('Press Play to resume the comparison.');});
+ }
+ for(const id of Object.keys(tracks)){
+  buttons[id].addEventListener('click',()=>play(id));
+  const audio=tracks[id];
+  audio.addEventListener('play',()=>{
+   try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
+   if(active!==id){audio.pause();return;}
+   originalMonitor.pause();tracks[id==='master'?'reference':'master'].pause();
+  });
+  audio.addEventListener('error',()=>{if(audio.getAttribute('src')&&!q('ref-ready').hidden)setStatus('This browser could not play the preview. Try a PCM WAV as your reference.',true);});
+ }
+ originalMonitor.addEventListener('play',()=>{for(const a of Object.values(tracks))a.pause();});
+ fileInput.addEventListener('change',()=>{const f=fileInput.files[0];fileInput.value='';read(f);});
+ q('ref-clear').addEventListener('click',()=>{++loadToken;reading=false;reference=null;q('ref-name').textContent='No reference selected';q('ref-clear').hidden=true;sync();fileInput.focus();});
+ window.addEventListener('mpro:master-preview',e=>{master=e.detail?{...e.detail,lufs:loudness(e.detail.buffer,e.detail.lufs)}:null;sync();});
+ pane.addEventListener('dragover',e=>e.preventDefault());
+ pane.addEventListener('drop',e=>{e.preventDefault();read(e.dataTransfer.files[0]);});
+}
+
+initReferenceCompare();
+(() => {
+ 'use strict';
+ const d=window.MasteringDSP, q=id=>document.getElementById(id);
+ const els=Object.fromEntries(['file','drop','file-name','file-meta','target','render','original','master','player','player-help','matched','wave','scope-empty','lu-a','lu-b','peak-b','format','export','status'].map(id=>[id,q(id)]));
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ const state={raw:null,wet:null,original:null,master:null,name:'track',mode:'original',busy:false,flat:null,shaped:null,originalURL:null,masterURL:null,matchedURL:null,matchMode:null,switchId:0};
+ let frame=0;
+ const fmt=s=>{const x=Math.max(0,Math.floor(s||0));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0');};
+ const lu=x=>Number.isFinite(x)?x.toFixed(1)+' LUFS':'—';
+ const pk=x=>Number.isFinite(x)?x.toFixed(1)+' dBFS':'—';
+ const say=(text,bad=false)=>{els.status.textContent=text;els.status.classList.toggle('bad',bad);};
+ const waitPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+ const clamp=(v,min,max)=>Math.max(min,Math.min(v,max));
+ function at(){return !state.raw?0:clamp(els.player.currentTime||0,0,state.raw.duration);}
+ function controls(){
+  const raw=!!state.raw, wet=!!state.wet, busy=state.busy;
+  els.file.disabled=busy;els.target.disabled=busy;
+  document.querySelectorAll('input[name=tone],.eq input,.dial-row input').forEach(x=>{x.disabled=busy;});
+  els.render.disabled=!raw||busy||!Number.isFinite(state.original?.lufs);
+  els.original.disabled=!raw||busy;els.master.disabled=!wet||busy;
+  els.matched.disabled=!wet||busy;els.export.disabled=!wet||busy;
+  els.original.setAttribute('aria-pressed',String(state.mode==='original'));
+  els.master.setAttribute('aria-pressed',String(state.mode==='master'));
+  els.player.hidden=!raw;
+  els['player-help'].textContent=raw?(state.mode==='master'?'Playing source: Master. Tap Play to listen.':'Playing source: Original. Tap Play to listen.'):'Choose your own mix to enable playback.';
+  els['lu-a'].textContent=lu(state.original?.lufs);
+  els['lu-b'].textContent=lu(state.master?.lufs);
+  els['peak-b'].textContent=pk(state.master?.peak);
+  els['scope-empty'].hidden=raw;
+  els.format.textContent=raw?'24-bit PCM WAV · '+(state.raw.sampleRate/1000).toLocaleString('en-GB')+' kHz · '+(state.raw.numberOfChannels===1?'Mono':'Stereo'):'24-bit PCM WAV';
+ }
+ function draw(){
+  const node=els.wave, rect=node.getBoundingClientRect(), scale=Math.min(2,devicePixelRatio||1);
+  const w=Math.max(1,Math.round(rect.width*scale)), h=Math.max(1,Math.round(rect.height*scale));
+  if(node.width!==w||node.height!==h){node.width=w;node.height=h;}
+  const g=node.getContext('2d');g.clearRect(0,0,w,h);g.strokeStyle='#241d30';g.lineWidth=scale;
+  for(let x=0;x<w;x+=Math.max(12,w/12)){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();}
+  g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  const all=state.mode==='master'&&state.shaped?state.shaped:state.flat;
+  if(!all)return;
+  g.strokeStyle=state.mode==='master'?'#d9ed9e':'#c89df4';g.lineWidth=Math.max(1,scale);
+  g.beginPath();
+  for(let i=0;i<all.length;i++){
+   const x=(i+.5)*w/all.length;
+   const y=Math.min(1,all[i])*h*.46;
+   g.moveTo(x,h/2-y);g.lineTo(x,h/2+y);
+  }
+  g.stroke();
+  const pos=at()/state.raw.duration;
+  g.fillStyle='#ffffff18';g.fillRect(0,0,pos*w,h);
+  g.fillStyle='#eee5f6';g.fillRect(pos*w-1,0,2,h);
+ }
+ function tick(){
+  draw();
+  if(!els.player.paused&&state.raw)frame=requestAnimationFrame(tick);
+ }
+ function stop(reset=false){
+  els.player.pause();
+  if(reset&&els.player.readyState)try{els.player.currentTime=0;}catch{}
+  cancelAnimationFrame(frame);tick();
+ }
+ function revoke(key){if(state[key]){URL.revokeObjectURL(state[key]);state[key]=null;}}
+ function announceMaster(detail=null){window.dispatchEvent(new CustomEvent('mpro:master-preview',{detail}));}
+ function clearMasterURLs(){announceMaster();revoke('masterURL');revoke('matchedURL');state.matchMode=null;}
+ function activePreview(){
+  if(els.matched.checked&&state.matchedURL&&state.mode===state.matchMode)return state.matchedURL;
+  return state.mode==='master'?state.masterURL:state.originalURL;
+ }
+ function setPlayer(resume=false,atTime=0){
+  const src=activePreview();
+  if(!src)return;
+  const el=els.player;
+  if(el.getAttribute('src')===src)return;
+  const ticket=++state.switchId;el.pause();
+  el.addEventListener('loadedmetadata',()=>{
+   if(ticket!==state.switchId)return;
+   if(atTime>0&&Number.isFinite(el.duration))try{el.currentTime=Math.min(atTime,Math.max(0,el.duration-.02));}catch{}
+   draw();
+  },{once:true});
+  el.src=src;el.load();
+  if(resume){
+   const play=el.play();
+   if(play)play.catch(()=>{if(ticket===state.switchId)say('Press Play on the audio player to resume.');});
+  }
+ }
+ function setMode(mode){
+  if(state.busy||mode==='master'&&!state.wet)return;
+  const was=!els.player.paused, where=at();
+  state.mode=mode;setPlayer(was,where);controls();draw();
+ }
+ function decoder(bytes){
+  const v=new DataView(bytes);
+  let rate=48000;
+  if(v.byteLength>=28&&v.getUint32(0)===0x52494646&&v.getUint32(8)===0x57415645){
+   for(let i=12;i+12<=v.byteLength;){
+    const len=v.getUint32(i+4,true);
+    if(v.getUint32(i)===0x666d7420&&len>=16&&i+16<=v.byteLength){
+     const r=v.getUint32(i+12,true);
+     if([32000,44100,48000,88200,96000].includes(r))rate=r;
+     break;
+    }
+    if(!len||i+8+len>v.byteLength)break;
+    i+=8+len+(len%2);
+   }
+  }
+  return new Offline(1,1,rate);
+ }
+ function acceptBuffer(b,name,file){
+  if(!b.length||b.duration<.08)throw Error('Choose a file at least a fraction of a second long.');
+  if(b.numberOfChannels>2)throw Error('Export a mono or stereo mix and try again.');
+  if(b.duration>360.01||b.length*b.numberOfChannels>36_000_000)throw Error('This version accepts tracks up to 6 minutes; very high sample rates may need a shorter file.');
+  stop(true);revoke('originalURL');clearMasterURLs();
+  state.originalURL=URL.createObjectURL(file);
+  state.raw=b;state.wet=null;state.master=null;state.mode='original';state.shaped=null;
+  state.name=name;state.original=d.analyze(b);state.flat=d.wavePeaks(b,410);
+  els['file-name'].textContent=name;
+  els['file-meta'].textContent=fmt(b.duration)+' · '+(b.numberOfChannels===1?'Mono':'Stereo')+' · '+(b.sampleRate/1000).toLocaleString('en-GB')+' kHz';
+  setPlayer();controls();tick();
+ }
+ async function importFile(f){
+  if(!f||state.busy)return;
+  if(f.size>100*1024*1024){say('Choose an audio file under 100 MB. Nothing was uploaded.',true);return;}
+  stop(true);state.busy=true;controls();say('Reading the file on this device…');
+  try{
+   const bytes=await f.arrayBuffer();
+   let b;
+   try{b=await decoder(bytes).decodeAudioData(bytes);}catch{throw Error('This browser could not read that file. Try a WAV, or a supported MP3 or M4A.');}
+   acceptBuffer(b,f.name,f);
+   if(!Number.isFinite(state.original.lufs))say('This track is silent or below the loudness meter’s range.',true);
+   else if(state.original.lufs < -32)say('This mix is very quiet. Try Master track, then play it with loudness matching off.');
+   else say('Mix ready. Tap Play to listen, or select Master track.');
+  }catch(e){say(e.message||'Could not open the file.',true);}
+  finally{state.busy=false;controls();els.file.value='';}
+ }
+ function invalidate(){
+  if(!state.wet)return;
+  stop();const pos=at();state.wet=null;state.master=null;state.shaped=null;state.mode='original';setPlayer(false,pos);clearMasterURLs();
+  controls();tick();say('Settings changed. Select Master track to hear the new result.');
+ }
+ async function render(){
+  if(state.busy||!state.raw||!Offline||!Number.isFinite(state.original.lufs))return;
+  stop(true);state.busy=true;controls();say('Mastering on this device…');
+  try{
+   await waitPaint();
+   const tone=document.querySelector('input[name=tone]:checked').value;
+   const goal=els.target.value==='match'?state.original.lufs:Number(els.target.value);
+   const opts=Object.fromEntries(['low','mid','high','glue','width'].map(key=>[key,Number(q(key).value)]));
+   const out=await d.master(state.raw,tone,goal,opts);
+   clearMasterURLs();
+   state.wet=out.buffer;state.master=out.metrics;state.shaped=d.wavePeaks(out.buffer,410);
+   state.masterURL=URL.createObjectURL(d.pcmWave(out.buffer,16));
+   announceMaster({buffer:out.buffer,lufs:out.metrics.lufs,url:state.masterURL});
+   const delta=out.metrics.lufs-state.original.lufs;
+   if(Number.isFinite(delta)&&Math.abs(delta)>.1){
+    state.matchMode=delta>0?'master':'original';
+    state.matchedURL=URL.createObjectURL(d.pcmWave(delta>0?out.buffer:state.raw,16,d.fromDb(-Math.abs(delta))));
+   }
+   state.mode='master';setPlayer(false);
+   if(out.reduction<-5||Math.abs(out.metrics.lufs-goal)>1.4)say('Master ready. The limiter held back some peaks. Try a lower loudness target if the result feels squeezed.');
+   else say('Master ready. Compare at matched loudness or download the WAV.');
+  }catch(e){say(e.message||'Mastering failed on this device.',true);}
+  finally{state.busy=false;controls();tick();}
+ }
+ async function download(){
+  if(state.busy||!state.wet)return;
+  state.busy=true;controls();say('Preparing the 24-bit WAV…');
+  try{
+   await waitPaint();
+   const wav=d.wav24(state.wet);
+   const href=URL.createObjectURL(wav);
+   const a=document.createElement('a');
+   a.href=href;
+   a.download=(state.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(0,100)||'Track')+' - Master.wav';
+   document.body.append(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(href),60000);
+   say('24-bit WAV prepared. Check your downloads or Files app.');
+  }catch{say('The WAV could not be exported on this device.',true);}
+  finally{state.busy=false;controls();}
+ }
+ els.file.addEventListener('change',()=>importFile(els.file.files[0]));
+ ['dragenter','dragover'].forEach(type=>els.drop.addEventListener(type,e=>{e.preventDefault();if(!state.busy)els.drop.classList.add('drag');}));
+ ['dragleave','drop'].forEach(type=>els.drop.addEventListener(type,e=>{e.preventDefault();els.drop.classList.remove('drag');if(type==='drop')importFile(e.dataTransfer.files[0]);}));
+ els.render.addEventListener('click',render);
+ els.export.addEventListener('click',download);
+ els.original.addEventListener('click',()=>setMode('original'));
+ els.master.addEventListener('click',()=>setMode('master'));
+ function useMediaOutput(){
+  // On browsers with AudioSession support, route this user-started player as media.
+  try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback';}catch{}
+ }
+ els.player.addEventListener('pointerdown',useMediaOutput);
+ els.player.addEventListener('keydown',useMediaOutput);
+ els.player.addEventListener('play',useMediaOutput);
+ els.player.addEventListener('playing',()=>{cancelAnimationFrame(frame);tick();});
+ els.player.addEventListener('pause',()=>{cancelAnimationFrame(frame);draw();});
+ els.player.addEventListener('seeked',draw);
+ els.player.addEventListener('error',()=>{
+  if(state.raw)say('This browser could not play that audio. Try a PCM WAV in Safari or Chrome.',true);
+ });
+ els.matched.addEventListener('change',()=>setPlayer(!els.player.paused,at()));
+ document.querySelectorAll('input[name=tone],#target').forEach(el=>el.addEventListener('change',invalidate));
+ for(const key of ['low','mid','high','glue','width']){
+  const control=q(key),display=q(key+'-value'), face=q(key+'-dial');
+  const update=()=>{
+   const val=Number(control.value);
+   display.textContent=face?val+'%':(val>0?'+':'')+val+' dB';
+   control.setAttribute('aria-valuetext',display.textContent);
+   if(face)face.style.setProperty('--turn',(-135+270*(val-Number(control.min))/(Number(control.max)-Number(control.min)))+'deg');
+  };
+  update();control.addEventListener('input',update);control.addEventListener('change',invalidate);
+ }
+ if(window.ResizeObserver)new ResizeObserver(draw).observe(els.wave.parentElement);
+ else window.addEventListener('resize',draw);
+ if(!Offline){els.file.disabled=true;say('This browser does not offer the audio features needed here. Try a recent Safari or Chrome.',true);}
+ else controls();
+ tick();
+})();
+
+});
+</script>
 </body></html>
