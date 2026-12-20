@@ -2779,6 +2779,44 @@ html{background:#000}
 <style>
 .referral-home{margin:26px auto 6px;padding:20px;border:1px solid #59485f;background:linear-gradient(145deg,rgba(38,23,41,.72),rgba(7,7,9,.92));display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center}.referral-home .kicker{margin-bottom:5px}.referral-home h2{font-size:clamp(1.45rem,3vw,2rem);margin:0;color:#eee7ef}.referral-home p{margin:7px 0 0;color:#9d919f;font:13px/1.55 Arial,Helvetica,sans-serif;max-width:720px}.referral-home a{min-height:44px;padding:0 18px;border:1px solid #65546b;background:#151017;color:#f3edf4;text-decoration:none;display:flex;align-items:center;justify-content:center;text-transform:uppercase;letter-spacing:.08em;font:11px Arial,Helvetica,sans-serif;white-space:nowrap}@media(max-width:650px){.referral-home{grid-template-columns:1fr}.referral-home a{width:100%}}
 </style>
+<style>
+/* Build My Brief: self-contained styles. */
+.brief-hero-link{display:inline-flex;align-items:center;gap:.6rem;margin:20px auto 0;padding:11px 18px;border:1px solid #63556b;border-radius:100px;background:#110d16;color:#f9eefa;text-decoration:none;font:600 15px/1.3 Arial,sans-serif}
+.brief-hero-link:hover,.brief-hero-link:focus-visible{border-color:#dca9ed;color:#fff}
+.studio-brief{scroll-margin-top:24px}
+.studio-brief .brief-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px}
+.studio-brief .brief-panel{min-width:0;border:1px solid var(--line,#39323d);border-radius:18px;padding:clamp(16px,3vw,29px);background:linear-gradient(155deg,#15101b,#09080c 62%);font:15px/1.5 Arial,sans-serif;color:var(--text,#f6f2f7)}
+.studio-brief .brief-results{background:linear-gradient(155deg,#19131f,#0a080e 75%)}
+.studio-brief .brief-eyebrow{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#dec9e4;margin-bottom:18px}
+.studio-brief .brief-eyebrow span{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid #85698f;border-radius:50%;letter-spacing:0;color:#f2ccff}
+.studio-brief .brief-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:16px}
+.studio-brief label,.studio-brief legend{font-weight:600}
+.studio-brief label small{color:#c4b6c7;font-weight:400}
+.studio-brief :is(select,input[type=text],textarea){display:block;width:100%;box-sizing:border-box;margin:6px 0 0;padding:10px 11px;border:1px solid #766780;border-radius:9px;background:#0b090e;color:#f6f2f7;color-scheme:dark;font:inherit;font-weight:400;min-height:44px}
+.studio-brief textarea{resize:vertical}
+.studio-brief ::placeholder{color:#b9acbe}
+.studio-brief fieldset{min-width:0;margin:0 0 16px;padding:0;border:0}
+.studio-brief .brief-goals{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.studio-brief .brief-goals label{position:relative;cursor:pointer;max-width:100%}
+.studio-brief .brief-goals input{position:absolute;width:1px;height:1px;opacity:0}
+.studio-brief .brief-goals span{display:flex;align-items:center;min-height:42px;padding:4px 12px;border:1px solid #766780;border-radius:100px;background:#110d17;color:#eee4f0;font-size:14px;box-sizing:border-box}
+.studio-brief .brief-goals input:checked+span{border-color:#e3b6f0;background:#40274b;color:#fff}
+.studio-brief .brief-goals input:checked+span::before{content:"✓";margin-right:6px}
+.studio-brief :is(input,textarea,select,a,button):focus-visible,.studio-brief .brief-goals input:focus-visible+span{outline:2px solid #efc7fc;outline-offset:3px}
+.studio-brief .brief-result{border-left:2px solid #dca9ed;background:#21172a;padding:11px 14px;margin-bottom:15px;border-radius:0 8px 8px 0}
+.studio-brief .brief-result strong{font-size:20px;color:#fff}
+.studio-brief .brief-result p{color:#ded3e2;margin:4px 0 0}
+.studio-brief #brief-price:not(:empty){color:#f1cafb;font-weight:700;margin-top:8px}
+.studio-brief .brief-actions{display:flex;flex-wrap:wrap;gap:8px;margin:13px 0 0}
+.studio-brief .brief-button{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1px solid #766780;border-radius:8px;padding:8px 12px;background:#140f1b;color:#f8effa;text-decoration:none;font:600 14px/1.35 Arial,sans-serif;cursor:pointer}
+.studio-brief .brief-primary{background:#e6b7f2;border-color:#e6b7f2;color:#1b0922}
+.studio-brief .brief-button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.studio-brief .brief-button[hidden]{display:none}
+.studio-brief .brief-privacy,.studio-brief .brief-status{font-size:13px;margin:12px 0 0;color:#cbbfd0}
+.studio-brief .brief-status:not(:empty){color:#f1cafb}
+@media(max-width:800px){.studio-brief .brief-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.studio-brief .brief-fields{grid-template-columns:minmax(0,1fr)}.studio-brief .brief-panel{border-radius:12px}}
+</style>
 </head>
 <body class="space-page"><svg aria-hidden="true" class="icon-defs" focusable="false">
 <symbol id="i-wave" viewbox="0 0 24 24">
@@ -2904,6 +2942,7 @@ html{background:#000}
 <div class="eyebrow">Mixing · Mastering · Production</div>
 <h1>Enter the Studio</h1>
 <p class="intro">Dark, detailed production and finishing for artists who want their records to hit harder, feel bigger and translate everywhere.</p>
+<a class="brief-hero-link" href="#build-my-brief">Build My Brief <span aria-hidden="true">↓</span></a>
 <div class="portal-grid"><a class="portal" href="#services">
 <svg aria-hidden="true" class="portal-icon" focusable="false"><use href="#i-wave"></use></svg><div class="small">Available Now</div>
 <h2>Mixing / Mastering / Production</h2>
@@ -2934,6 +2973,79 @@ html{background:#000}
 </div></div>
 </header>
 <main>
+<section id="build-my-brief" class="studio-brief" aria-labelledby="brief-title">
+ <div class="wrap">
+  <div class="section-title">
+   <div class="kicker">Studio Brief Builder</div>
+   <h2 id="brief-title">Build My Brief</h2>
+   <p>Tell me where your track is now and what you want to hear in the finished version. I’ll point you towards a package and turn your choices into a brief you can send.</p>
+  </div>
+  <div class="brief-grid">
+   <form id="brief-controls" class="brief-panel" aria-label="Project brief details">
+    <div class="brief-eyebrow"><span>01</span> Your project</div>
+    <div class="brief-fields">
+     <label for="brief-stage">Where are you starting?
+      <select id="brief-stage">
+       <option value="tracked">Tracks are recorded and ready to mix</option>
+       <option value="edit">Recorded, but it needs editing</option>
+       <option value="produce">Demo or arrangement needs production</option>
+       <option value="master">Mix is finished; I only need mastering</option>
+       <option value="unsure">I’m not sure yet</option>
+      </select>
+     </label>
+     <label for="brief-count">How many songs?
+      <select id="brief-count">
+       <option value="1">1 track</option><option value="2">2 tracks</option><option value="3">3 tracks</option>
+       <option value="4">4 tracks</option><option value="5">5 tracks</option><option value="6">6 tracks</option>
+       <option value="7">7 tracks</option><option value="8">8 tracks</option><option value="9">9 tracks</option>
+       <option value="10">10 tracks</option><option value="11">11+ tracks</option>
+      </select>
+     </label>
+    </div>
+    <fieldset>
+     <legend>What do you want to hear?</legend>
+     <div class="brief-goals">
+      <label><input name="brief-goal" type="checkbox" value="Bigger, punchier drums"><span>Bigger drums</span></label>
+      <label><input name="brief-goal" type="checkbox" value="Clearer vocals"><span>Clearer vocals</span></label>
+      <label><input name="brief-goal" type="checkbox" value="A wider, more spacious mix"><span>More space</span></label>
+      <label><input name="brief-goal" type="checkbox" value="Tighter timing and more detailed editing" data-edit><span>Tighter timing</span></label>
+      <label><input name="brief-goal" type="checkbox" value="New layers or changes to the arrangement" data-production><span>New layers</span></label>
+      <label><input name="brief-goal" type="checkbox" value="Keep the character; improve the balance and finish"><span>Keep the character</span></label>
+     </div>
+    </fieldset>
+    <div class="brief-fields">
+     <label for="brief-project">Artist or project <small>optional</small>
+      <input id="brief-project" maxlength="80" type="text" placeholder="e.g. Your band name">
+     </label>
+     <label for="brief-reference">Reference track <small>optional</small>
+      <input id="brief-reference" maxlength="180" type="text" placeholder="Track name or a link">
+     </label>
+    </div>
+    <label for="brief-notes">Anything else I should know? <small>optional</small>
+     <textarea id="brief-notes" rows="2" maxlength="300" placeholder="A deadline, a tricky section, or something you want to keep"></textarea>
+    </label>
+   </form>
+   <div class="brief-panel brief-results">
+    <div class="brief-eyebrow"><span>02</span> Your brief</div>
+    <div class="brief-result" aria-live="polite">
+     <strong id="brief-package">Basic</strong>
+     <p id="brief-reason">A starting point for well-recorded tracks that need mixing and mastering.</p>
+     <p id="brief-price"></p>
+    </div>
+    <label for="brief-output">Preview what you’ll send</label>
+    <textarea id="brief-output" rows="8" readonly spellcheck="false"></textarea>
+    <div class="brief-actions">
+     <a id="brief-email" class="brief-button brief-primary" href="mailto:mathewmundayhb@gmail.com?subject=Mproductions%20project%20brief">Open email draft</a>
+     <button id="brief-copy" class="brief-button" type="button">Copy brief</button>
+     <a id="brief-package-link" class="brief-button" href="#services">View package</a>
+    </div>
+    <p class="brief-privacy">Nothing is sent automatically. Review the draft in your email app before you send it.</p>
+    <p id="brief-status" class="brief-status" role="status"></p>
+    <noscript><p>Turn on JavaScript to build a brief, or use the email link to get in touch.</p></noscript>
+   </div>
+  </div>
+ </div>
+</section>
 <section id="services">
 <div class="wrap">
 <div class="section-title">
@@ -3595,5 +3707,93 @@ try{
 const mpRunDeferred=()=>mpDeferredSupabaseEnhancement().catch(()=>{});
 if('requestIdleCallback' in window) requestIdleCallback(mpRunDeferred,{timeout:1600});
 else setTimeout(mpRunDeferred,650);
-</script></body>
+</script><script>
+(() => {
+ const byId = id => document.getElementById(id);
+ const form = byId('brief-controls'), services = byId('services');
+ if (!form || !services) return;
+ const stage = byId('brief-stage'), count = byId('brief-count'), output = byId('brief-output');
+ const email = byId('brief-email'), packageLink = byId('brief-package-link');
+ const status = byId('brief-status');
+ const paths = {
+  basic: ['Basic', 'A starting point for well-recorded tracks that need mixing and mastering.'],
+  standard: ['Standard', 'A starting point when the recordings need more hands-on editing before the mix.'],
+  high_standard: ['High Standard', 'A starting point for detailed editing, alignment and a more involved mix.'],
+  premium: ['Premium', 'A starting point when the song needs production or arrangement work as well as a mix.'],
+  master: ['Mastering enquiry', 'Send the finished-mix brief so we can confirm what needs mastering and quote for it.'],
+  custom: ['Custom quote', 'For more than 10 tracks, send the project details for a tailored quote.'],
+  unsure: ['Let’s talk it through', 'Send the brief and we can work out the right service before you book.']
+ };
+ let selectedButton = null;
+ const setText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+ function render() {
+  const goals = Array.from(form.querySelectorAll('input[name="brief-goal"]:checked'));
+  const production = goals.some(g => g.hasAttribute('data-production'));
+  const editing = goals.some(g => g.hasAttribute('data-edit'));
+  const ready = stage.value;
+  const key = count.value === '11' ? 'custom'
+    : ready === 'master' && !production && !editing ? 'master'
+    : ready === 'produce' || production ? 'premium'
+    : ready === 'edit' && editing ? 'high_standard'
+    : ready === 'edit' || editing ? 'standard'
+    : ready === 'unsure' || ready === 'master' ? 'unsure' : 'basic';
+  const [label, reason] = paths[key];
+  selectedButton = services.querySelector('.add-to-basket[data-package-id="' + key + '"][data-quantity="' + count.value + '"]');
+  setText(byId('brief-package'), label);
+  setText(byId('brief-reason'), reason);
+  const full = selectedButton?.dataset.full;
+  const deposit = selectedButton?.dataset.deposit;
+  const pricing = full && deposit ? (full + ' project total · ' + deposit + ' deposit') : '';
+  setText(byId('brief-price'), pricing);
+  packageLink.hidden = !selectedButton;
+  const name = byId('brief-project').value.trim().replace(/[\r\n]+/g, ' ');
+  const ref = byId('brief-reference').value.trim();
+  const notes = byId('brief-notes').value.trim();
+  const n = count.value === '11' ? '11+' : count.value;
+  const brief = [
+    'Hi Mathew,', '', 'I’d like to talk about a project with Mproductions.', '',
+    ...(name ? ['Artist / project: ' + name] : []),
+    'Tracks: ' + n, 'Starting point: ' + stage.selectedOptions[0].textContent,
+    'Goals: ' + (goals.length ? goals.map(g => g.value).join('; ') : 'To discuss'),
+    ...(ref ? ['Reference: ' + ref] : []),
+    ...(notes ? ['Notes: ' + notes] : []), '',
+    'Suggested starting point: ' + label + (pricing ? ' (' + pricing + ').' : '.')
+  ].join('\n');
+  if (output.value !== brief) output.value = brief;
+  email.href = 'mailto:mathewmundayhb@gmail.com?subject=' + encodeURIComponent('Mproductions project brief' + (name ? ' – ' + name : '')) + '&body=' + encodeURIComponent(brief.replace(/\n/g, '\r\n'));
+ }
+ form.addEventListener('submit', event => event.preventDefault());
+ form.addEventListener('input', () => { status.textContent = ''; render(); });
+ packageLink.addEventListener('click', event => {
+  if (!selectedButton) return;
+  const pkg = selectedButton.closest('details');
+  if (!pkg) return;
+  event.preventDefault();
+  pkg.open = true;
+  const radio = byId(selectedButton.dataset.packageId + '-q' + selectedButton.dataset.quantity);
+  if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', {bubbles:true})); }
+  const summary = pkg.querySelector('summary');
+  (summary || selectedButton).focus({preventScroll:true});
+  pkg.scrollIntoView({block:'start'});
+ });
+ byId('brief-copy').addEventListener('click', async () => {
+  try {
+   if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+   await navigator.clipboard.writeText(output.value);
+   status.textContent = 'Brief copied.';
+  } catch {
+   output.focus(); output.select();
+   status.textContent = 'Brief selected. Use your device’s Copy command.';
+  }
+ });
+ let queued = false;
+ new MutationObserver(() => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; render(); });
+ }).observe(services, {subtree:true, attributes:true, attributeFilter:['data-full','data-deposit']});
+ render();
+})();
+</script>
+</body>
 </html>
